@@ -377,6 +377,13 @@
                     "fa_icon": "fas fa-dice",
                     "description": "Additionally pass --random to Allo for control (input) samples, as recommended by the Allo authors."
                 },
+                "allo_seed": {
+                    "type": "integer",
+                    "default": 7,
+                    "fa_icon": "fas fa-seedling",
+                    "description": "Seed for Allo's allocation draw (Allo's '-s'; Allo's own default is 7). Recorded in each task's command.",
+                    "help_text": "From Allo 2.0.0 each multi-mapped read gets its own random number, derived from this seed and the read name, so results are reproducible for a given seed and do not depend on the number of Allo workers."
+                },
                 "allo_use_local": {
                     "type": "boolean",
                     "fa_icon": "fas fa-laptop",
