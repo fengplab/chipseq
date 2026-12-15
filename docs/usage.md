@@ -192,6 +192,26 @@ Bowtie2 is run with `-k 25` (`--allo_max_alignments`; paired-end data also get `
 
 To save space, the read-name-grouped Bowtie2 alignments are kept as compressed BAM (Allo converts its input to SAM internally, in a temporary folder that it deletes, so the data Allo processes are unchanged) and Allo's SAM output is compressed to BAM within the same task; no uncompressed SAM files remain in the work directory. Note that Bowtie2 with `-k` is considerably slower, that Allo removes unmapped reads by default (so library-level mapping rates in MultiQC appear close to 100%), and that an "LIB: Allo multi-mapped read allocation" table is added to MultiQC.
 
+#### Allo QC: CenSat share of read pairs (`--run_allo_qc`)
+
+```bash
+nextflow run ... --aligner bowtie2 --with_allo --annotate_features --censat_bigbed censat.bb --run_allo_qc \
+    [--allo_qc_tolerances 0,6,12] [--allo_qc_replicates 100] [--allo_qc_seed 1] [--allo_qc_ci 95]
+```
+
+Shows how much Allo's placement of multi-mapped read pairs changes the share of read pairs in each CenSat class, by comparing it with simpler placements of the same reads. It uses the Bowtie2 `-k` candidates that Allo reads (no extra alignment) and the CenSat features of `--annotate_features`. Requires `--aligner bowtie2 --with_allo --annotate_features` and `--censat_bigbed` or `--censat_bed`; the run stops at start-up otherwise.
+
+- **Read pairs.** One fragment per candidate read pair, classed by the CenSat feature its midpoint falls in (`non_CenSat` outside all features, `multiple_classes` in overlapping features of different classes). Counted before duplicate marking and filtering, so the numbers are not those of the filtered BAMs. Read pairs that Allo drops are dropped here too, and counted: pairs with no aligned pair and pairs with an `N` in either read.
+- **Tolerance.** A read pair's candidates are those whose summed Bowtie2 alignment score (`AS` + `YS`) is within `--allo_qc_tolerances` points of its best. Allo 1.2.0 keeps only exact ties, so **only tolerance 0 has the same multi-mapped reads as Allo**. At larger tolerances more read pairs count as multi-mapped; Allo placed those at their single best location, so the comparison there asks "what if these were treated as ambiguous". With Bowtie2's default end-to-end scoring one mismatch costs 2 to 6 points (by base quality). Tolerance 0 is always included. Use the score-gap table to choose others.
+- **Placements compared**, for each class and tolerance:
+  - *unique only* (lower bound): no multi-mapped pair placed in the class.
+  - *upper bound*: every multi-mapped pair with a candidate in the class placed there.
+  - *uniform random*: each multi-mapped pair placed at one of its tied candidates with equal probability, repeated `--allo_qc_replicates` times with seed `--allo_qc_seed` (also the exact expectation). The interval (`--allo_qc_ci`, a central percentile interval of the replicates) covers allocation variability only, not sampling or biological variability; with millions of read pairs it is very narrow.
+  - *first listed*: each multi-mapped pair placed at the first candidate Bowtie2 reported (the order Allo reads them).
+  - *Allo*: Allo's own placement, split into `ZA` (read-count / CNN weights) and `ZZ` (no nearby uniquely mapped reads).
+- **About Allo's draw.** Allo 1.2.0 resets NumPy's random seed to 7 before every allocation (`np.random.seed(7)` in `Allo/allocation.py`), so every multi-mapped pair is drawn with the same random number (0.0763). With equal weights, as for `ZZ` pairs with no nearby reads (and in `--random` mode), this always picks the first listed candidate when a pair has up to 13 candidates (the second for 14 to 25 candidates). With unequal weights it picks the first candidate whose cumulative weight exceeds 7.63%. This is why *first listed* is reported: where Allo's share is close to *first listed* rather than to *uniform random*, the order of Bowtie2's output, not the read landscape, decided the placement.
+- **Pairs at the `-k` limit.** For pairs with `--allo_max_alignments` candidates, Bowtie2 does not guarantee that the reported candidates include all equally good locations; their number is in the summary table.
+
 ### Motif discovery with XSTREME
 
 ```bash

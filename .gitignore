@@ -6,3 +6,6 @@ results/
 testing/
 testing*
 *.pyc
+
+# Allo QC test outputs
+tests/out/

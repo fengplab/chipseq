@@ -1,0 +1,35 @@
+# id: 'allo_qc_censat'
+# section_name: 'LIB: Allo QC - CenSat share of read pairs'
+# description: "shows, per library, the % of kept read pairs whose fragment midpoint lies in any CenSat feature, at alignment-score tolerance 0 (the multi-mapped reads Allo allocates), counted before duplicate marking and filtering. Unique only = no multi-mapped pair placed in CenSat; Upper = every multi-mapped pair with a CenSat candidate placed there; Random = uniform placement among tied candidates (mean and interval over the seeded replicates; the interval reflects allocation only); First listed = first candidate Bowtie2 reported; Allo = Allo's placement. Per-class tables: <code>&lt;aligner&gt;/library/allo/qc/</code>."
+# plot_type: 'table'
+# pconfig:
+#     id: 'allo_qc_censat_table'
+#     title: 'Allo QC: CenSat share of read pairs'
+#     namespace: 'Allo QC'
+# headers:
+#     multi_pct:
+#         title: '% multi-mapped'
+#         description: 'Read pairs with more than one tied best candidate (% of kept pairs)'
+#         format: '{:,.2f}'
+#     unique_only:
+#         title: 'CenSat % (unique only)'
+#         format: '{:,.2f}'
+#     random_lo:
+#         title: 'CenSat % random (low)'
+#         format: '{:,.3f}'
+#     random_mean:
+#         title: 'CenSat % random (mean)'
+#         format: '{:,.3f}'
+#     random_hi:
+#         title: 'CenSat % random (high)'
+#         format: '{:,.3f}'
+#     first_listed:
+#         title: 'CenSat % (first listed)'
+#         format: '{:,.2f}'
+#     allo:
+#         title: 'CenSat % (Allo)'
+#         format: '{:,.2f}'
+#     upper:
+#         title: 'CenSat % (upper bound)'
+#         format: '{:,.2f}'
+Sample	multi_pct	unique_only	random_lo	random_mean	random_hi	first_listed	allo	upper

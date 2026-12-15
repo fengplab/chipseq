@@ -386,6 +386,40 @@
                     "type": "string",
                     "fa_icon": "fab fa-docker",
                     "description": "Allo container image (required with Docker/Singularity). Build it from containers/allo/ (Dockerfile or allo.def); the public biocontainer lacks keras and cannot import Allo."
+                },
+                "run_allo_qc": {
+                    "type": "boolean",
+                    "fa_icon": "fas fa-dice",
+                    "description": "Compare Allo's placement of multi-mapped read pairs in CenSat classes with unique-only, upper-bound, uniform random (seeded replicates) and first-listed placement.",
+                    "help_text": "Needs '--with_allo', '--annotate_features' and a CenSat source ('--censat_bigbed' or '--censat_bed'). Counts read pairs (fragment midpoints) before duplicate marking and filtering. Tables are written to <outdir>/<aligner>/library/allo/qc/ and summarised in MultiQC."
+                },
+                "allo_qc_tolerances": {
+                    "type": "string",
+                    "default": "0,6,12",
+                    "pattern": "^\\d+(,\\d+)*$",
+                    "fa_icon": "fas fa-sliders-h",
+                    "description": "Comma-separated alignment-score tolerances: candidates within this many points of a read pair's best summed Bowtie2 score (AS + YS) count as tied. 0 (Allo's own rule) is always included."
+                },
+                "allo_qc_replicates": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "fa_icon": "fas fa-redo",
+                    "description": "Number of random-allocation replicates."
+                },
+                "allo_qc_seed": {
+                    "type": "integer",
+                    "default": 1,
+                    "fa_icon": "fas fa-seedling",
+                    "description": "Seed for the random-allocation replicates (recorded in the summary table)."
+                },
+                "allo_qc_ci": {
+                    "type": "number",
+                    "default": 95,
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 100,
+                    "fa_icon": "fas fa-percentage",
+                    "description": "Central percentile interval of the random replicates, in percent."
                 }
             }
         },
