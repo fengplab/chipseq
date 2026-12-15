@@ -89,6 +89,19 @@ Adapter-trimmed reads are mapped to the reference assembly using the aligner set
 
 Multi-mapped reads are allocated to a single location by [Allo](https://github.com/seqcode/allo) (`--mixed` model). Allocated reads carry a `ZA` tag (or `ZZ` when every candidate location had zero uniquely mapped reads) whose value is the number of locations the read mapped to. The library-level BAM files and everything downstream are generated from the Allo output.
 
+#### Allo QC (`--run_allo_qc`)
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `bowtie2/library/allo/qc/`
+  - `*.allo_qc.censat.tsv`: one row per tolerance and CenSat class (plus `any_CenSat`, all classes together). Columns: `unique_pairs`; % of kept read pairs under each placement (`pct_lower_unique_only`, `pct_upper`, `pct_expected_random`, `pct_random_mean`, `pct_random_lo`, `pct_random_hi`, `pct_first_listed`, `pct_allo`); the same for multi-mapped pairs only, as % of multi-mapped pairs (`multi_pct_*`); `allo_pairs` and `allo_pairs_ZZ`. Allo columns are the same at every tolerance: compare them at tolerance 0.
+  - `*.allo_qc.score_gaps.tsv`: for every candidate, its score below the pair's best (`candidate_alignments`, and the running total `candidates_within_gap_cumulative`, i.e. how many candidates a tolerance of that size keeps); and for every pair, the gap between its best and second-best score (`pairs_second_best_gap`; `all_tied` and `single_candidate` rows count pairs without a second score). Gaps above 60 are pooled in the `60+` row.
+  - `*.allo_qc.summary.tsv`: read pairs in, excluded (with `N`, no aligned pair) and kept; candidate pairs; pairs at the `-k` limit; unique and multi-mapped pairs and class patterns per tolerance; Allo pair counts (`U`, `ZA`, `ZZ`) and their difference from the kept pairs; seed, replicates, interval and NumPy version.
+  - `allo_qc_censat_mqc.tsv`: MultiQC table (`any_CenSat`, tolerance 0).
+
+</details>
+
 #### Unmapped reads
 
 The `--save_unaligned` parameter enables to obtain FastQ files containing unmapped reads (only available for STAR and Bowtie2).
