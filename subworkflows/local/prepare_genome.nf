@@ -28,6 +28,9 @@ include { CHROMAP_INDEX        } from '../../modules/nf-core/chromap/index/main'
 include { GTF2BED                  } from '../../modules/local/gtf2bed'
 include { GENOME_BLACKLIST_REGIONS } from '../../modules/local/genome_blacklist_regions'
 include { STAR_GENOMEGENERATE      } from '../../modules/local/star_genomegenerate'
+include { BIGBED_TO_BED as CENSAT_BLACKLIST_BIGBED_TO_BED     } from '../../modules/local/bigbed_to_bed'
+include { FEATURES_TO_BED as CENSAT_BLACKLIST_FEATURES_TO_BED } from '../../modules/local/features_to_bed'
+include { CENSAT_BLACKLIST         } from '../../modules/local/censat_blacklist'
 
 workflow PREPARE_GENOME {
     take:
@@ -198,6 +201,43 @@ workflow PREPARE_GENOME {
     ch_versions    = ch_versions.mix(CUSTOM_GETCHROMSIZES.out.versions)
 
     //
+    // Optionally add CenSat classes to the blacklist (--censat_blacklist_classes; union with --blacklist).
+    // CenSat is read exactly as for --annotate_features (normalised classes, names matched to this genome).
+    //
+    ch_censat_blacklist_report = Channel.empty()
+    if (params.censat_blacklist_classes) {
+        def ch_feature_alias = params.feature_chrom_alias ? file(params.feature_chrom_alias, checkIfExists: true) : []
+        def ch_censat_features
+        if (params.censat_bigbed) {
+            CENSAT_BLACKLIST_BIGBED_TO_BED (
+                Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]),
+                ch_chrom_sizes,
+                ch_feature_alias
+            )
+            ch_censat_features = CENSAT_BLACKLIST_BIGBED_TO_BED.out.bed
+            ch_versions = ch_versions.mix(CENSAT_BLACKLIST_BIGBED_TO_BED.out.versions)
+        } else {
+            CENSAT_BLACKLIST_FEATURES_TO_BED (
+                Channel.of([ [ id:'censat' ], file(params.censat_bed, checkIfExists: true) ]),
+                ch_chrom_sizes,
+                ch_feature_alias
+            )
+            ch_censat_features = CENSAT_BLACKLIST_FEATURES_TO_BED.out.bed
+            ch_versions = ch_versions.mix(CENSAT_BLACKLIST_FEATURES_TO_BED.out.versions)
+        }
+        CENSAT_BLACKLIST (
+            ch_censat_features,
+            ch_chrom_sizes,
+            ch_blacklist.ifEmpty([]),
+            params.censat_blacklist_classes,
+            params.censat_blacklist_pad
+        )
+        ch_blacklist = CENSAT_BLACKLIST.out.bed
+        ch_censat_blacklist_report = CENSAT_BLACKLIST.out.report
+        ch_versions = ch_versions.mix(CENSAT_BLACKLIST.out.versions)
+    }
+
+    //
     // Prepare genome intervals for filtering by removing regions in blacklist file
     //
     ch_genome_filtered_bed = Channel.empty()
@@ -304,6 +344,7 @@ workflow PREPARE_GENOME {
     gene_bed      = ch_gene_bed               //    path: gene.bed
     chrom_sizes   = ch_chrom_sizes            //    path: genome.sizes
     filtered_bed  = ch_genome_filtered_bed    //    path: *.include_regions.bed
+    censat_blacklist_report = ch_censat_blacklist_report // path: censat_blacklist.report.tsv (--censat_blacklist_classes)
     bwa_index     = ch_bwa_index              //    path: bwa/index/
     bowtie2_index = ch_bowtie2_index          //    path: bowtie2/index/
     chromap_index = ch_chromap_index          //    path: genome.index

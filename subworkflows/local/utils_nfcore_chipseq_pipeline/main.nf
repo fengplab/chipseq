@@ -178,6 +178,10 @@ def validateInputParameters() {
         error("'--with_allo' is only supported with '--aligner bowtie2' (Allo needs Bowtie2 multi-mapped read output).")
     }
 
+    if (params.censat_blacklist_classes && !(params.censat_bigbed || params.censat_bed)) {
+        error("'--censat_blacklist_classes' selects CenSat classes to blacklist: give the CenSat annotation with '--censat_bigbed' (or '--censat_bed').")
+    }
+
     if (params.with_allo && !params.allo_use_local && !params.allo_container && workflow.containerEngine) {
         error("""\
             ==============================================================================================

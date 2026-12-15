@@ -636,6 +636,19 @@
                     "format": "file-path",
                     "fa_icon": "fas fa-file",
                     "description": "CenSat annotation BED (e.g. T2T-CHM13 censat BED), converted to BigBed by the pipeline."
+                },
+                "censat_blacklist_classes": {
+                    "type": "string",
+                    "fa_icon": "fas fa-ban",
+                    "description": "Comma-separated CenSat classes to add to the blacklist, e.g. 'rDNA,hsat2,hsat3'. 'name' matches a class exactly, 'name*' every class starting with 'name' (case-insensitive).",
+                    "help_text": "Reads the CenSat annotation given with '--censat_bigbed' or '--censat_bed' (as for '--annotate_features'), keeps the named classes, merges them and takes the union with '--blacklist'. The run stops at genome preparation if an entry matches no class, listing the classes present. The combined blacklist, a per-class report and the full class list are written to <outdir>/genome/censat_blacklist/."
+                },
+                "censat_blacklist_pad": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-arrows-alt-h",
+                    "description": "Base pairs added on each side of every selected CenSat feature before merging (clipped to the chromosome)."
                 }
             }
         },

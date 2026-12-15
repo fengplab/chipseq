@@ -50,6 +50,7 @@ include { DEEPTOOLS_PLOTHEATMAP         } from '../modules/nf-core/deeptools/plo
 include { DEEPTOOLS_PLOTFINGERPRINT     } from '../modules/nf-core/deeptools/plotfingerprint/main'
 include { KHMER_UNIQUEKMERS             } from '../modules/nf-core/khmer/uniquekmers/main'
 include { CONTIG_READ_STATS             } from '../modules/local/contig_read_stats'
+include { GENOME_INCLUDE_FASTA          } from '../modules/local/genome_include_fasta'
 
 //
 // SUBWORKFLOW: Consisting entirely of nf-core/modules
@@ -520,8 +521,20 @@ workflow CHIPSEQ {
     ch_subreadfeaturecounts_multiqc   = Channel.empty()
     ch_macs_gsize = params.macs_gsize
     if (!params.macs_gsize) {
+        // Effective genome size = distinct read-length k-mers of the host genome. With a blacklist (--blacklist and/or
+        // --censat_blacklist_classes) or --exclude_contigs, count them only in the include regions that peak calling
+        // sees: the host sequence minus those regions, one FASTA record per region.
+        ch_gsize_fasta = ch_host_fasta
+        if (params.blacklist || params.censat_blacklist_classes || params.exclude_contigs) {
+            GENOME_INCLUDE_FASTA (
+                ch_host_fasta,
+                ch_filtered_bed
+            )
+            ch_gsize_fasta = GENOME_INCLUDE_FASTA.out.fasta
+            ch_versions = ch_versions.mix(GENOME_INCLUDE_FASTA.out.versions)
+        }
         KHMER_UNIQUEKMERS (
-            ch_host_fasta,
+            ch_gsize_fasta,
             params.read_length
         )
         ch_macs_gsize = KHMER_UNIQUEKMERS.out.kmers.map { it.text.trim() }
