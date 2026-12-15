@@ -160,6 +160,25 @@ The viral sequences are appended to the host genome (after `--chrom_alias` renam
 
 `--exclude_contigs 'chrM'` (comma-separated, final sequence names) removes whole sequences from the filtered BAM, like a blacklist that covers them completely: they are left out of peak calling, bigWigs, FRiP and annotation, but their reads remain in the duplicate-marked BAM and its statistics. They get the same per-sample read table as viral genomes (`<aligner>/merged_library/contig_reads/`, without a BAM), so e.g. the chrM read rate can be used downstream. Names not found in the genome stop the run. Only whole sequences are reported: `--blacklist` intervals (e.g. the rDNA array) are filtered out but not counted. The read tables need `--aligner bowtie2`, whose logs give the total read count.
 
+### Blacklisting CenSat classes (`--censat_blacklist_classes`)
+
+```yaml
+censat_bigbed: '/path/to/chm13v2.0_censat.bb'   # or censat_bed
+censat_blacklist_classes: 'rDNA,hsat*'           # comma-separated CenSat classes
+censat_blacklist_pad: 0                          # optional bp added on each side (default 0)
+```
+
+Adds the CenSat features of the named classes to the blacklist. The CenSat annotation is read exactly as for `--annotate_features` (same class names, same chromosome-name matching through `--feature_chrom_alias`), but `--annotate_features` itself is not needed.
+
+- **Class names.** `name` matches one class exactly; `name*` matches every class that starts with `name` (`hsat*` takes `hsat1A`, `hsat1B`, `hsat2` and `hsat3`). Matching ignores case. If an entry matches no class, the run stops during genome preparation and lists the classes in your CenSat file; `genome/censat_blacklist/censat_classes.tsv` lists them too, with feature counts and bp.
+- **Union with `--blacklist`.** The selected features are padded by `--censat_blacklist_pad` (clipped to the chromosome), merged, and combined with the `--blacklist` file if one is given. The combined file is used everywhere the blacklist is used. To use the CenSat regions alone, leave out `--blacklist`.
+- **Padding.** Read pairs that overlap the blacklist at all are removed, so reads crossing a CenSat boundary are removed without padding; padding only widens what is lost next to the arrays.
+- **Effective genome size.** See below: with any blacklist the genome size given to MACS3 is recounted without the blacklisted regions.
+
+### Effective genome size with a blacklist
+
+Unless `--macs_gsize` is given, the effective genome size is the number of distinct read-length k-mers (`--read_length`) in the host genome (khmer `unique-kmers.py`; viral genomes are never counted). When a blacklist (`--blacklist`, `--censat_blacklist_classes`) or `--exclude_contigs` is used, the k-mers are counted only in the regions that peak calling sees: the host sequence minus the combined blacklist and the excluded sequences, written as one FASTA record per region so that no k-mer spans a removed region. Repeat arrays contribute far fewer distinct k-mers than their length, so this removes their real contribution rather than their length in bp. The value used and the bp kept and removed are in `genome/effective_genome_size/`. This changes the genome size, and so the MACS3 results, of every run that uses a blacklist or `--exclude_contigs` compared with earlier versions of this pipeline.
+
 ## Optional analyses added to this version
 
 All four additions are off by default.

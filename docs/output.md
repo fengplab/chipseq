@@ -433,6 +433,21 @@ Once installed, open IGV, go to `File > Open Session` and select the `igv_sessio
 
 Reference genome-specific files can be useful to keep for the downstream processing of the results.
 
+<details markdown="1">
+<summary>CenSat blacklist and effective genome size</summary>
+
+- `genome/censat_blacklist/` (with `--censat_blacklist_classes`)
+  - `blacklist.censat_combined.bed`: the blacklist the run used: selected CenSat features (padded, merged) united with `--blacklist`.
+  - `censat_blacklist.bed`: the selected CenSat features alone, merged; column 4 lists the classes in each interval.
+  - `censat_blacklist.report.tsv`: per selected class, features and bp; the settings; merged bp of the CenSat part, of the `--blacklist` file, their overlap and the combined blacklist.
+  - `censat_classes.tsv`: every class in the CenSat file with feature counts and bp.
+  - `censat.features.bed`, `censat.chrom_report.tsv`: the CenSat annotation on this genome's chromosome names, and how its names were matched.
+- `genome/effective_genome_size/` (unless `--macs_gsize` is given)
+  - `kmers.txt`: the effective genome size given to MACS3 (distinct read-length k-mers); `report.txt`: khmer's report.
+  - `include_regions.bp.tsv` (with a blacklist or `--exclude_contigs`): bp of the host genome, of the regions counted, and removed.
+
+</details>
+
 ### Pipeline information
 
 <details markdown="1">
