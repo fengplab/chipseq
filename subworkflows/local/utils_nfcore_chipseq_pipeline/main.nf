@@ -182,14 +182,14 @@ def validateInputParameters() {
         error("""\
             ==============================================================================================
              '--with_allo' with a container engine (${workflow.containerEngine}) needs '--allo_container'.
-             The public biocontainer (allo:1.2.0--pyhdfd78af_0) is broken: it lacks the 'keras' package
-             that TensorFlow >= 2.16 requires ("No module named 'tensorflow.keras'").
+             The public biocontainer for Allo 1.2.0 lacks the 'keras' package that TensorFlow >= 2.16
+             requires ("No module named 'tensorflow.keras'"), and the 2.0.0 one has not been checked.
              Build a working image from the recipes shipped with the pipeline, e.g.
-               docker build -t allo:1.2.0-keras ${projectDir}/containers/allo
-                 -> --allo_container allo:1.2.0-keras
-               singularity build allo-1.2.0-keras.sif ${projectDir}/containers/allo/allo.def
-                 -> --allo_container /path/to/allo-1.2.0-keras.sif
-             or install Allo locally (pip install bio-allo keras) and use '--allo_use_local'.
+               docker build -t allo:2.0.0-keras ${projectDir}/containers/allo
+                 -> --allo_container allo:2.0.0-keras
+               singularity build allo-2.0.0-keras.sif ${projectDir}/containers/allo/allo.def
+                 -> --allo_container /path/to/allo-2.0.0-keras.sif
+             or install Allo locally (pip install bio-allo==2.0.0 keras) and use '--allo_use_local'.
             ==============================================================================================
             """.stripIndent())
     }

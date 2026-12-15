@@ -96,7 +96,7 @@ process ALLO {
         exit \$ALLO_RC
     fi
 
-    # Allo exits 0 on some fatal errors; make sure it actually produced output
+    # Allo 1.x exited 0 on some fatal errors (2.0.0 exits 1); either way, make sure it actually produced output
     if [ ! -s ${prefix}.allo.sam ] || ! grep -q "Allocation finished" ${prefix}.allo.log; then
         echo "ERROR: Allo did not finish successfully, see ${prefix}.allo.log" >&2
         exit 1
@@ -135,7 +135,7 @@ process ALLO {
     printf "${meta.id}\\tpairs\\t0\\t0\\t0\\t0\\t0\\t0\\n" > ${prefix}.allo_mqc.tsv
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        allo: 1.2.0
+        allo: 2.0.0
     END_VERSIONS
     """
 }
