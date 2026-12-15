@@ -27,6 +27,7 @@ include { BED_CONSENSUS_QUANTIFY_QC_BEDTOOLS_FEATURECOUNTS_DESEQ2 } from '../sub
 include { FASTQ_ALIGN_BOWTIE2_ALLO                                } from '../subworkflows/local/fastq_align_bowtie2_allo'
 include { PEAKS_MOTIFS_XSTREME                                    } from '../subworkflows/local/peaks_motifs_xstreme'
 include { PEAKS_ANNOTATE_REPEATMASKER_CENSAT                      } from '../subworkflows/local/peaks_annotate_repeatmasker_censat'
+include { BAM_ALLO_QC_CENSAT                                      } from '../subworkflows/local/bam_allo_qc_censat'
 include { PLOT_DIFFERENTIAL_PEAKS                                 } from '../modules/local/plot_differential_peaks'
 
 /*
@@ -81,6 +82,7 @@ ch_deseq2_pca_header        = Channel.value(file("$projectDir/assets/multiqc/des
 ch_deseq2_clustering_header = Channel.value(file("$projectDir/assets/multiqc/deseq2_clustering_header.txt", checkIfExists: true))
 ch_allo_header              = file("$projectDir/assets/multiqc/allo_header.txt", checkIfExists: true)
 ch_contig_reads_header      = file("$projectDir/assets/multiqc/contig_reads_header.txt", checkIfExists: true)
+ch_allo_qc_header           = file("$projectDir/assets/multiqc/allo_qc_header.txt", checkIfExists: true)
 
 // Save AWS IGenomes file containing annotation version
 def anno_readme = params.genomes[ params.genome ]?.readme
@@ -171,7 +173,18 @@ workflow CHIPSEQ {
     //
     // SUBWORKFLOW: Alignment with Bowtie2 & BAM QC
     //
-    ch_allo_multiqc = Channel.empty()
+    ch_allo_multiqc        = Channel.empty()
+    ch_allo_candidates_bam = Channel.empty()
+    ch_allo_output_bam     = Channel.empty()
+    if (params.run_allo_qc) {
+        // Checked before any task runs: otherwise the QC step would be skipped without a message
+        if (!(params.aligner == 'bowtie2' && params.with_allo)) {
+            error("'--run_allo_qc' compares Allo's allocation with random allocation, so it needs '--aligner bowtie2 --with_allo'.")
+        }
+        if (!params.annotate_features || !(params.censat_bigbed || params.censat_bed)) {
+            error("'--run_allo_qc' classifies read pairs by CenSat class: set '--annotate_features' and '--censat_bigbed' (or '--censat_bed').")
+        }
+    }
     if (params.aligner == 'bowtie2' && params.with_allo) {
         //
         // SUBWORKFLOW: Bowtie2 (-k N) -> samtools collate -> Allo --mixed -> sort/index/stats
@@ -193,6 +206,8 @@ workflow CHIPSEQ {
         ch_samtools_flagstat = FASTQ_ALIGN_BOWTIE2_ALLO.out.flagstat
         ch_samtools_idxstats = FASTQ_ALIGN_BOWTIE2_ALLO.out.idxstats
         ch_allo_multiqc      = FASTQ_ALIGN_BOWTIE2_ALLO.out.allo_multiqc
+        ch_allo_candidates_bam = FASTQ_ALIGN_BOWTIE2_ALLO.out.bam_collate
+        ch_allo_output_bam     = FASTQ_ALIGN_BOWTIE2_ALLO.out.allo_bam
         ch_bowtie2_log       = FASTQ_ALIGN_BOWTIE2_ALLO.out.log_out
         ch_versions = ch_versions.mix(FASTQ_ALIGN_BOWTIE2_ALLO.out.versions)
     } else if (params.aligner == 'bowtie2') {
@@ -612,6 +627,28 @@ workflow CHIPSEQ {
     }
 
     //
+    // SUBWORKFLOW: Allo QC - CenSat share of read pairs under Allo vs unique-only / random / first-listed placement
+    //
+    ch_allo_qc_multiqc = Channel.empty()
+    if (params.run_allo_qc) {
+        ch_censat_bed = PEAKS_ANNOTATE_REPEATMASKER_CENSAT
+            .out
+            .features_bed
+            .filter { meta, bed -> meta.id == 'censat' }
+            .map { meta, bed -> bed }
+            .ifEmpty { error("'--run_allo_qc': no usable CenSat features (none on this genome's chromosomes; see censat.source.chrom_report.tsv / censat.chrom_report.tsv)") }
+            .first()
+        BAM_ALLO_QC_CENSAT (
+            ch_allo_candidates_bam,
+            ch_allo_output_bam,
+            ch_censat_bed,
+            ch_allo_qc_header
+        )
+        ch_allo_qc_multiqc = BAM_ALLO_QC_CENSAT.out.multiqc
+        ch_versions = ch_versions.mix(BAM_ALLO_QC_CENSAT.out.versions)
+    }
+
+    //
     // MODULE: Differential binding between sample groups on consensus peaks + visualisation with
     //         HOMER and RepeatMasker/CenSat annotations
     //
@@ -684,6 +721,7 @@ workflow CHIPSEQ {
         ch_multiqc_files = ch_multiqc_files.mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
         ch_multiqc_files = ch_multiqc_files.mix(ch_collated_versions)
         ch_multiqc_files = ch_multiqc_files.mix(ch_allo_multiqc)
+        ch_multiqc_files = ch_multiqc_files.mix(ch_allo_qc_multiqc)
         ch_multiqc_files = ch_multiqc_files.mix(ch_contig_multiqc)
         ch_multiqc_files = ch_multiqc_files.mix(ch_feature_annotation_multiqc)
         ch_multiqc_files = ch_multiqc_files.mix(ch_differential_multiqc)

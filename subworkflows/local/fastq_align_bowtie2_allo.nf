@@ -77,6 +77,7 @@ workflow FASTQ_ALIGN_BOWTIE2_ALLO {
 
     emit:
     bam_orig         = BOWTIE2_ALIGN.out.bam                 // channel: [ val(meta), bam ]
+    bam_collate      = SAMTOOLS_COLLATE.out.bam              // channel: [ val(meta), bam ]  -k candidates grouped by read name
     log_out          = BOWTIE2_ALIGN.out.log                 // channel: [ val(meta), log ]
     fastq            = BOWTIE2_ALIGN.out.fastq               // channel: [ val(meta), fastq ]
     allo_bam         = ALLO.out.bam                          // channel: [ val(meta), bam ]
