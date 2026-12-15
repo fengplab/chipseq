@@ -7,6 +7,6 @@ channels:
   - bioconda
 dependencies:
   - python=3.12
-  - bioconda::allo=1.2.0
+  - bioconda::allo=2.0.0
   - conda-forge::keras=3
   - conda-forge::procps-ng
