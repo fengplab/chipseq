@@ -95,7 +95,7 @@ Multi-mapped reads are allocated to a single location by [Allo](https://github.c
 <summary>Output files</summary>
 
 - `bowtie2/library/allo/qc/`
-  - `*.allo_qc.censat.tsv`: one row per tolerance and CenSat class (plus `any_CenSat`, all classes together). Columns: `unique_pairs`; % of kept read pairs under each placement (`pct_lower_unique_only`, `pct_upper`, `pct_expected_random`, `pct_random_mean`, `pct_random_lo`, `pct_random_hi`, `pct_first_listed`, `pct_allo`); the same for multi-mapped pairs only, as % of multi-mapped pairs (`multi_pct_*`); `allo_pairs` and `allo_pairs_ZZ`. Allo columns are the same at every tolerance: compare them at tolerance 0.
+  - `*.allo_qc.censat.tsv`: one row per tolerance and CenSat class: primary classes (plus `any_CenSat`, all classes together) and secondary classes (plus `no_secondary`), marked in the last column, `level` (`primary` / `secondary`). Secondary rows are multi-label and do not add up to 100%. Columns: `unique_pairs`; % of kept read pairs under each placement (`pct_lower_unique_only`, `pct_upper`, `pct_expected_random`, `pct_random_mean`, `pct_random_lo`, `pct_random_hi`, `pct_first_listed`, `pct_allo`); the same for multi-mapped pairs only, as % of multi-mapped pairs (`multi_pct_*`); `allo_pairs` and `allo_pairs_ZZ`. Allo columns are the same at every tolerance: compare them at tolerance 0.
   - `*.allo_qc.score_gaps.tsv`: for every candidate, its score below the pair's best (`candidate_alignments`, and the running total `candidates_within_gap_cumulative`, i.e. how many candidates a tolerance of that size keeps); and for every pair, the gap between its best and second-best score (`pairs_second_best_gap`; `all_tied` and `single_candidate` rows count pairs without a second score). Gaps above 60 are pooled in the `60+` row.
   - `*.allo_qc.summary.tsv`: read pairs in, excluded (with `N`, no aligned pair) and kept; candidate pairs; pairs at the `-k` limit; unique and multi-mapped pairs and class patterns per tolerance; Allo pair counts (`U`, `ZA`, `ZZ`) and their difference from the kept pairs; seed, replicates, interval and NumPy version.
   - `allo_qc_censat_mqc.tsv`: MultiQC table (`any_CenSat`, tolerance 0).
@@ -312,6 +312,9 @@ The [featureCounts](http://bioinf.wehi.edu.au/featureCounts/) tool is used to co
 - `genome/annotation/`
   - `repeatmasker.bb`, `censat.bb`: BigBeds built by the pipeline; pass them back with `--repeatmasker_bigbed` / `--censat_bigbed` to avoid re-calculating them.
   - `repeatmasker/*.rmsk.out`: RepeatMasker output (only with `--run_repeatmasker`).
+  - `censat_classification/` (with `--censat_bed`):
+    - `censat.censat_classification.txt`: readable summary of the CenSat reclassification (`--censat_class_map`) and secondary-class parsing: features with and without secondary classes; raw class -> primary class with features and bp (kept, merged, unchanged); secondary classes within each primary class; each secondary class across primary classes (and whether it ends in `L`); possible parsing artifacts (unclosed or unbalanced parentheses, text after `)`, nested parentheses, empty or repeated entries, unusual characters, very long or single-feature secondary classes).
+    - `censat.censat_secondary.tsv`: one row per feature and secondary class (`NA` when none): coordinates, full name, raw class, primary class, secondary class, number of secondary classes, artifacts.
 - `<ALIGNER>/merged_library/macs3/<PEAK_TYPE>/feature_annotation/<SAMPLE>/` and `.../consensus/<ANTIBODY>/feature_annotation/`, one set of files per feature set (`repeatmasker`, `censat`):
   - `*.all_overlaps.tsv`: every peak/feature overlap with overlap length, `peak_pct_covered` (% of the peak), `feature_pct_covered` (% of the feature), `feature_covered_pass`, `peak_covered_pass` and the combined `passes_filter`.
   - `*.overlap_filtered.tsv`: overlaps passing the overlap filter; by default the peak covers >= 80% of the feature OR the feature covers >= 80% of the peak (`--feature_min_overlap`, `--peak_min_overlap`, `--feature_overlap_mode`).
@@ -441,7 +444,8 @@ Reference genome-specific files can be useful to keep for the downstream process
   - `censat_blacklist.bed`: the selected CenSat features alone, merged; column 4 lists the classes in each interval.
   - `censat_blacklist.report.tsv`: per selected class, features and bp; the settings; merged bp of the CenSat part, of the `--blacklist` file, their overlap and the combined blacklist.
   - `censat_classes.tsv`: every class in the CenSat file with feature counts and bp.
-  - `censat.features.bed`, `censat.chrom_report.tsv`: the CenSat annotation on this genome's chromosome names, and how its names were matched.
+  - `censat.features.bed`, `censat.chrom_report.tsv`: the CenSat annotation on this genome's chromosome names (column 7 primary class, column 8 secondary classes), and how its names were matched.
+  - `censat.censat_classification.txt`, `censat.censat_secondary.tsv`: as in `genome/annotation/censat_classification/` (with `--censat_bed`).
 - `genome/effective_genome_size/` (unless `--macs_gsize` is given)
   - `kmers.txt`: the effective genome size given to MACS3 (distinct read-length k-mers); `report.txt`: khmer's report.
   - `include_regions.bp.tsv` (with a blacklist or `--exclude_contigs`): bp of the host genome, of the regions counted, and removed.

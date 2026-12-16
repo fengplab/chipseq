@@ -207,12 +207,14 @@ workflow PREPARE_GENOME {
     ch_censat_blacklist_report = Channel.empty()
     if (params.censat_blacklist_classes) {
         def ch_feature_alias = params.feature_chrom_alias ? file(params.feature_chrom_alias, checkIfExists: true) : []
+        def ch_class_map     = params.censat_class_map ? file(params.censat_class_map, checkIfExists: true) : []
         def ch_censat_features
         if (params.censat_bigbed) {
             CENSAT_BLACKLIST_BIGBED_TO_BED (
                 Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]),
                 ch_chrom_sizes,
-                ch_feature_alias
+                ch_feature_alias,
+                ch_class_map
             )
             ch_censat_features = CENSAT_BLACKLIST_BIGBED_TO_BED.out.bed
             ch_versions = ch_versions.mix(CENSAT_BLACKLIST_BIGBED_TO_BED.out.versions)
@@ -220,7 +222,8 @@ workflow PREPARE_GENOME {
             CENSAT_BLACKLIST_FEATURES_TO_BED (
                 Channel.of([ [ id:'censat' ], file(params.censat_bed, checkIfExists: true) ]),
                 ch_chrom_sizes,
-                ch_feature_alias
+                ch_feature_alias,
+                ch_class_map
             )
             ch_censat_features = CENSAT_BLACKLIST_FEATURES_TO_BED.out.bed
             ch_versions = ch_versions.mix(CENSAT_BLACKLIST_FEATURES_TO_BED.out.versions)

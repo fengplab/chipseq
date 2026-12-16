@@ -18,6 +18,7 @@ process BIGBED_TO_BED {
     tuple val(meta), path(bigbed)
     path  sizes
     path  alias   // optional chromosome alias table ([] if none)
+    path  class_map // CenSat raw_class -> primary_class TSV ([] if none); used only for meta.id 'censat'
 
     output:
     tuple val(meta), path("*.features.bed")    , emit: bed
@@ -33,7 +34,18 @@ process BIGBED_TO_BED {
     """
     bigBedToBed -header $bigbed raw.bed 2>/dev/null || bigBedToBed $bigbed raw.bed
 
-    awk -v type="${meta.id}" 'BEGIN { FS = OFS = "\\t"; cc = 0; fc = 0 }
+    # CenSat (same rules as bin/features_to_bed.py): primary class = name without '(...)' and trailing '_<number>',
+    # mapped with the class map; secondary classes = comma-separated entries inside the parentheses -> family column
+    awk -v type="${meta.id}" -v mapf="${class_map ?: ''}" 'BEGIN {
+            FS = OFS = "\\t"; cc = 0; fc = 0
+            if (type == "censat" && mapf != "") {
+                while ((getline line < mapf) > 0) {
+                    if (line ~ /^#/ || line ~ /^[[:space:]]*\$/) continue
+                    split(line, m, "\\t"); if (m[1] != "" && m[2] != "") cmap[m[1]] = m[2]
+                }
+                close(mapf)
+            }
+        }
         NR == 1 && /^#/ {
             sub(/^#/, "")
             for (i = 1; i <= NF; i++) {
@@ -70,8 +82,24 @@ process BIGBED_TO_BED {
             }
             if (cls == "") {
                 cls = name
-                if (type == "censat") { sub(/\\(.*\$/, "", cls); while (cls ~ /_[0-9]+\$/) sub(/_[0-9]+\$/, "", cls) }
+                if (type == "censat") {
+                    sub(/\\(.*\$/, "", cls); while (cls ~ /_[0-9]+\$/) sub(/_[0-9]+\$/, "", cls)
+                    sec = ""; i = index(name, "(")
+                    if (i > 0) {
+                        inner = substr(name, i + 1); j = 0
+                        for (k = length(inner); k > 0; k--) if (substr(inner, k, 1) == ")") { j = k; break }
+                        if (j > 0) inner = substr(inner, 1, j - 1)
+                        nt = split(inner, tok, ","); delete seen_tok
+                        for (k = 1; k <= nt; k++) {
+                            t = tok[k]; gsub(/^[[:space:]]+|[[:space:]]+\$/, "", t)
+                            if (t == "" || (t in seen_tok)) continue
+                            seen_tok[t] = 1; sec = (sec == "") ? t : sec "," t
+                        }
+                    }
+                    fam = (sec == "") ? "NA" : sec
+                }
             }
+            if (type == "censat" && (cls in cmap)) cls = cmap[cls]
             if (cls == "") cls = "NA"
             if (fam == "") fam = cls
             gsub(/ /, "_", cls); gsub(/ /, "_", fam)
@@ -129,5 +157,13 @@ process BIGBED_TO_BED {
     "${task.process}":
         ucsc: $VERSION
     END_VERSIONS
+    """
+
+    stub:
+    def prefix = task.ext.prefix ?: "${meta.id}"
+    """
+    printf 'chr1\\t0\\t1\\tstub\\t0\\t.\\tstub\\tNA\\n' > ${prefix}.features.bed
+    touch ${prefix}.chrom_report.tsv
+    printf '"%s":\\n    ucsc: stub\\n' "${task.process}" > versions.yml
     """
 }

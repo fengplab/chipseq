@@ -8,5 +8,5 @@ table featureBed6Plus2
     uint   score;      "Score (0-1000)"
     char[1] strand;    "+, - or ."
     string class;      "Feature class (e.g. RepeatMasker repClass or CenSat satellite type)"
-    string family;     "Feature family (e.g. RepeatMasker repFamily)"
+    lstring family;    "Feature family (RepeatMasker repFamily) or CenSat secondary classes (comma-separated, NA if none)"
     )

@@ -170,7 +170,7 @@ censat_blacklist_pad: 0                          # optional bp added on each sid
 
 Adds the CenSat features of the named classes to the blacklist. The CenSat annotation is read exactly as for `--annotate_features` (same class names, same chromosome-name matching through `--feature_chrom_alias`), but `--annotate_features` itself is not needed.
 
-- **Class names.** `name` matches one class exactly; `name*` matches every class that starts with `name` (`hsat*` takes `hsat1A`, `hsat1B`, `hsat2` and `hsat3`). Matching ignores case. If an entry matches no class, the run stops during genome preparation and lists the classes in your CenSat file; `genome/censat_blacklist/censat_classes.tsv` lists them too, with feature counts and bp.
+- **Class names.** Primary classes only (see *CenSat classes* below; secondary classes are not used here). `name` matches one class exactly; `name*` matches every class that starts with `name` (`hsat*` takes `hsat1A`, `hsat1B`, `hsat1B_Y`, `hsat2`, `hsat3` and `hsat3_Y`). Matching ignores case. If an entry matches no class, the run stops during genome preparation and lists the classes in your CenSat file; `genome/censat_blacklist/censat_classes.tsv` lists them too, with feature counts and bp.
 - **Union with `--blacklist`.** The selected features are padded by `--censat_blacklist_pad` (clipped to the chromosome), merged, and combined with the `--blacklist` file if one is given. The combined file is used everywhere the blacklist is used. To use the CenSat regions alone, leave out `--blacklist`.
 - **Padding.** Read pairs that overlap the blacklist at all are removed, so reads crossing a CenSat boundary are removed without padding; padding only widens what is lost next to the arrays.
 - **Effective genome size.** See below: with any blacklist the genome size given to MACS3 is recounted without the blacklisted regions.
@@ -221,7 +221,8 @@ nextflow run ... --aligner bowtie2 --with_allo --annotate_features --censat_bigb
 
 Shows how much Allo's placement of multi-mapped read pairs changes the share of read pairs in each CenSat class, by comparing it with simpler placements of the same reads. It uses the Bowtie2 `-k` candidates that Allo reads (no extra alignment) and the CenSat features of `--annotate_features`. Requires `--aligner bowtie2 --with_allo --annotate_features` and `--censat_bigbed` or `--censat_bed`; the run stops at start-up otherwise.
 
-- **Read pairs.** One fragment per candidate read pair, classed by the CenSat feature its midpoint falls in (`non_CenSat` outside all features, `multiple_classes` in overlapping features of different classes). Counted before duplicate marking and filtering, so the numbers are not those of the filtered BAMs. Read pairs that Allo drops are dropped here too, and counted: pairs with no aligned pair and pairs with an `N` in either read.
+- **Read pairs.** One fragment per candidate read pair, classed by the CenSat feature its midpoint falls in (`non_CenSat` outside all features, `multiple_classes` in overlapping features of different primary classes).
+- **Primary and secondary classes.** Each candidate is placed in a category made of its primary class and its secondary classes, and every random replicate draws over these categories, so the primary and secondary rows of a replicate come from the same draw. Primary rows (`level` = `primary`) add up to 100%. Secondary rows (`level` = `secondary`) are multi-label: a midpoint counts toward every secondary class of every feature it falls in, so they do not add up to 100%; `no_secondary` counts midpoints in CenSat features without a secondary class. Counted before duplicate marking and filtering, so the numbers are not those of the filtered BAMs. Read pairs that Allo drops are dropped here too, and counted: pairs with no aligned pair and pairs with an `N` in either read.
 - **Tolerance.** A read pair's candidates are those whose summed Bowtie2 alignment score (`AS` + `YS`) is within `--allo_qc_tolerances` points of its best. Allo 1.2.0 keeps only exact ties, so **only tolerance 0 has the same multi-mapped reads as Allo**. At larger tolerances more read pairs count as multi-mapped; Allo placed those at their single best location, so the comparison there asks "what if these were treated as ambiguous". With Bowtie2's default end-to-end scoring one mismatch costs 2 to 6 points (by base quality). Tolerance 0 is always included. Use the score-gap table to choose others.
 - **Placements compared**, for each class and tolerance:
   - *unique only* (lower bound): no multi-mapped pair placed in the class.
@@ -239,6 +240,24 @@ nextflow run nf-core/chipseq --run_xstreme [--xstreme_motif_db JASPAR.meme] ...
 ```
 
 XSTREME is run on the sequences of every per-sample peak set and every consensus peak set with default settings, except `--maxw`, which is set to the length of the shortest read in the final filtered, sorted BAM file (`*.mLb.clN.sorted.bam`) used to call the peaks (for consensus peaks: the shortest across that antibody's samples), read from the samtools stats read-length histogram. STREME, which XSTREME runs, only supports motif widths up to 30, so by default the value is capped at 30 with a warning; use `--xstreme_maxw_cap 0` to pass the read length unchanged. `--xstreme_motif_db` optionally supplies known motifs (`--m`) so discovered motifs are compared with them.
+
+### CenSat classes: primary and secondary (`--censat_class_map`)
+
+Every CenSat feature gets a **primary class** and zero or more **secondary classes**, taken from its name:
+
+| CenSat name | raw class | primary class | secondary classes |
+| --- | --- | --- | --- |
+| `gsat_1_1(GSATII)` | `gsat` | `gsat` | `GSATII` |
+| `hor_1_1(S1C1/5/19H1L)` | `hor` | `hor` | `S1C1/5/19H1L` |
+| `censat_Y_13(HSAT5,SAT_rnd-1_family-10)` | `censat_Y` | `censat_Y` | `HSAT5`, `SAT_rnd-1_family-10` |
+| `mon_X_2(SF5)` | `mon_X` | `mon` | `SF5` |
+| `hsat2_1_3` | `hsat2` | `hsat2` | none (`NA`) |
+
+- **Raw class**: the name without its parenthetical description and trailing `_<number>` parts.
+- **Primary class**: the raw class looked up in `--censat_class_map` (default `assets/censat_class_map.tsv`; tab-separated `raw_class`, `primary_class`, optional note; `#` comments). Raw classes not in the map keep their name. The default map keeps the CenSat v2.1 X/Y arrays `hsat1B_Y`, `hsat3_Y`, `hor_X`, `hor_Y`, `bsat_Y`, `censat_Y` and `ct_Y` as their own primary classes and merges the other X/Y twins into the main class (`censat_X` -> `censat`, `ct_X` -> `ct`, `dhor_X` -> `dhor`, `gsat_X` and `gsat_Y` -> `gsat`, `mon_X` and `mon_Y` -> `mon`).
+- **Secondary classes**: the comma-separated entries inside the parentheses (spaces trimmed, repeats removed). One feature can have several, and the same secondary class can occur under several primary classes. CenSat v2.1 has no `active_hor` class: active HOR arrays are marked by a secondary class ending in `L` (e.g. `S1C1/5/19H1L`).
+
+The primary class is in column 7 and the secondary classes (comma-separated, `NA` if none) in column 8 of the CenSat features BED. The peak annotation tables, plots and `--censat_blacklist_classes` use the primary class; `--run_allo_qc` reports both. With `--censat_bed`, a text summary of the reclassification and the secondary-class parsing (counts, secondary classes per primary class and across primary classes, and possible parsing artifacts such as unclosed parentheses or repeated entries) is written to `genome/annotation/censat_classification/` (and to `genome/censat_blacklist/` with `--censat_blacklist_classes`). With `--censat_bigbed` the same rules are applied but no summary is written. A `censat.bb` published by an earlier version of the pipeline carries the old family labels (the full feature name) in column 8: rebuild it from the BED.
 
 ### RepeatMasker / CenSat peak annotation
 
