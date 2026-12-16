@@ -21,6 +21,14 @@ Schemes reported per class (as % of all kept read pairs, and for multi-mapped pa
   allo         Allo's own placement (all tolerances show the same Allo values; compare at t = 0)
 Fragment classes are taken at the fragment midpoint. Midpoints outside every CenSat feature are 'non_CenSat';
 midpoints in two features of different classes are 'multiple_classes'. 'any_CenSat' = all CenSat classes together.
+
+Levels (last column 'level'):
+  primary    the CenSat primary class (BED column --class-col). The primary rows (without any_CenSat) add up to 100%.
+  secondary  each CenSat secondary class (comma-separated in BED column --secondary-col; 'NA' = none). A midpoint
+             counts toward every secondary class of every feature it falls in, so secondary rows are multi-label and
+             do not add up to 100%. 'no_secondary' = midpoints in CenSat features that have no secondary class.
+A read pair's placement is drawn once per replicate over (primary class, secondary classes) categories, so the primary
+and secondary rows of one replicate come from the same draw.
 """
 import argparse
 import gzip
@@ -33,6 +41,8 @@ import numpy as np
 NON = "non_CenSat"
 MULTI = "multiple_classes"
 ANY = "any_CenSat"
+NO_SEC = "no_secondary"
+NON_CAT = (NON, ())
 
 
 def die(msg):
@@ -40,21 +50,39 @@ def die(msg):
     sys.exit(1)
 
 
-def label_of(fields, bed_class_col):
-    # Labelled line = 6 midpoint columns + the CenSat BED's columns, so CenSat column c (1-based) is fields[5 + c].
-    # -loj: no overlap -> the feature columns are '.' (chrom) and -1 (start)
+def label_of(fields, bed_class_col, bed_sec_col):
+    """(primary class, secondary classes) of one labelled line.
+
+    Labelled line = 6 midpoint columns + the CenSat BED's columns, so CenSat column c (1-based) is fields[5 + c].
+    -loj: no overlap -> the feature columns are '.' (chrom) and -1 (start)."""
     if fields[6] == "." and fields[7] == "-1":
-        return NON
-    return fields[5 + bed_class_col]
+        return NON_CAT
+    sec = ()
+    if bed_sec_col:
+        if 5 + bed_sec_col >= len(fields):
+            die("the CenSat BED has no column %d for secondary classes (use --secondary-col 0 to skip them)" % bed_sec_col)
+        v = fields[5 + bed_sec_col]
+        if v not in ("", ".", "NA"):
+            sec = tuple(sorted({t for t in v.split(",") if t}))
+    return (fields[5 + bed_class_col], sec)
 
 
-def candidate_groups(path, bed_class_col):
-    """Yield (group_key, [(score, class), ...]) in input order; group = <run>:<group>."""
+def combine(labels):
+    """Category of a midpoint in one or more features: MULTI if their primary classes differ; union of secondaries."""
+    if len(labels) == 1:
+        return next(iter(labels))
+    prim = {p for p, _ in labels}
+    sec = tuple(sorted({t for _, s in labels for t in s}))
+    return (MULTI if len(prim) > 1 else next(iter(prim)), sec)
+
+
+def candidate_groups(path, bed_class_col, bed_sec_col):
+    """Yield (group_key, [(score, category), ...]) in input order; group = <run>:<group>; category = (primary, secs)."""
     group, cands, last_name, last_classes = None, [], None, set()
 
     def close_candidate():
         if last_name is not None:
-            cands.append((last_score, MULTI if len(last_classes) > 1 else next(iter(last_classes))))
+            cands.append((last_score, combine(last_classes)))
 
     last_score = None
     with gzip.open(path, "rt") as fh:
@@ -63,7 +91,7 @@ def candidate_groups(path, bed_class_col):
             name = f[3]
             run, gid, _ = name.split(":")
             g = run + ":" + gid
-            cls = label_of(f, bed_class_col)
+            cls = label_of(f, bed_class_col, bed_sec_col)
             if name == last_name:                     # same midpoint, another overlapping feature
                 last_classes.add(cls)
                 continue
@@ -115,6 +143,8 @@ def main():
     ap.add_argument("--ci", type=float, required=True, help="central interval, percent (e.g. 95)")
     ap.add_argument("--max-alignments", type=int, required=True, help="Bowtie2 -k value")
     ap.add_argument("--class-col", type=int, default=7, help="1-based class column of the CenSat BED (default 7)")
+    ap.add_argument("--secondary-col", type=int, default=8,
+                    help="1-based secondary-class column of the CenSat BED (default 8; 0 = no secondary classes)")
     ap.add_argument("--max-gap", type=int, default=60, help="score gaps above this are pooled in the last row")
     ap.add_argument("--prefix", required=True)
     a = ap.parse_args()
@@ -145,7 +175,7 @@ def main():
     n_groups = n_cands = at_cap = 0
     n_in_censat = 0
     classes = set()
-    for g, cands in candidate_groups(a.candidates, a.class_col):
+    for g, cands in candidate_groups(a.candidates, a.class_col, a.secondary_col):
         n_groups += 1
         n_cands += len(cands)
         if len(cands) >= a.max_alignments:
@@ -161,7 +191,7 @@ def main():
         for s, c in cands:
             gap_hist[min(best - s, a.max_gap)] += 1
             classes.add(c)
-            if c != NON:
+            if c[0] != NON:
                 n_in_censat += 1
         for t in tols:
             sel = [c for s, c in cands if best - s <= t]
@@ -190,7 +220,7 @@ def main():
 
     def close_allo():
         if last_name is not None:
-            c = MULTI if len(last_classes) > 1 else next(iter(last_classes))
+            c = combine(last_classes)
             allo[c] += 1
             allo_by_tag[last_tag][c] += 1
             classes.add(c)
@@ -199,21 +229,29 @@ def main():
         for line in fh:
             f = line.rstrip("\n").split("\t")
             if f[3] == last_name:                     # same pair, another overlapping feature (-loj)
-                last_classes.add(label_of(f, a.class_col))
+                last_classes.add(label_of(f, a.class_col, a.secondary_col))
                 continue
             close_allo()
             n_allo += 1
-            last_name, last_classes, last_tag = f[3], {label_of(f, a.class_col)}, f[5]
+            last_name, last_classes, last_tag = f[3], {label_of(f, a.class_col, a.secondary_col)}, f[5]
         close_allo()
 
     if n_allo != counts["allo:allo_pairs"]:
         die("labelled Allo pairs %d != step 1 count %d (lines lost between steps)" % (n_allo, counts["allo:allo_pairs"]))
 
-    classes.add(NON)
-    cls_list = sorted(c for c in classes if c not in (NON, MULTI)) + [c for c in (MULTI, NON) if c in classes]
-    idx = {c: i for i, c in enumerate(cls_list)}
-    censat_idx = [idx[c] for c in cls_list if c not in (NON,)]
-    C = len(cls_list)
+    # categories = (primary, secondary classes); report rows = sets of categories
+    classes.add(NON_CAT)
+    cat_list = sorted(classes)
+    idx = {c: i for i, c in enumerate(cat_list)}
+    C = len(cat_list)
+    prims = {p for p, _ in cat_list}
+    prim_list = sorted(p for p in prims if p not in (NON, MULTI)) + [p for p in (MULTI, NON) if p in prims]
+    sec_list = sorted({t for _, s in cat_list for t in s})
+    row_defs = [("primary", p, [i for i, c in enumerate(cat_list) if c[0] == p]) for p in prim_list]
+    row_defs.append(("primary", ANY, [i for i, c in enumerate(cat_list) if c[0] != NON]))
+    if a.secondary_col:
+        row_defs += [("secondary", s, [i for i, c in enumerate(cat_list) if s in c[1]]) for s in sec_list]
+        row_defs.append(("secondary", NO_SEC, [i for i, c in enumerate(cat_list) if c[0] != NON and not c[1]]))
 
     # ---- random allocation ------------------------------------------------------------------------------------------
     rs = np.random.RandomState(a.seed)                 # legacy generator: same stream for a given seed on any NumPy
@@ -230,6 +268,8 @@ def main():
               "secondary_without_allo_tag"):
         summary.append(("allo_" + k if not k.startswith("allo") else k, counts["allo:" + k]))
     summary.append(("allo_pairs_minus_kept_pairs", counts["allo:allo_pairs"] - n_groups))
+    summary += [("censat_primary_classes", len([p for p in prim_list if p != NON])),
+                ("censat_secondary_classes", len(sec_list)), ("censat_categories", C)]
 
     N = n_groups
     allo_multi_total = sum(allo_by_tag["A"].values()) + sum(allo_by_tag["Z"].values())
@@ -240,8 +280,8 @@ def main():
             U[idx[c]] = v
         M = sum(patterns[t].values())
         E = U.copy()
-        UP = U.copy()
         R = np.tile(U, (a.replicates, 1))
+        pat_cols = []                                  # (n_pairs, set of category columns) for the upper bound
         for key in sorted(patterns[t]):                # fixed order -> reproducible draws
             k, cc = key
             n_pairs = patterns[t][key]
@@ -249,7 +289,7 @@ def main():
             p = np.array([v for _, v in cc], dtype=float) / k
             for j, col in enumerate(cols):
                 E[col] += n_pairs * p[j]
-                UP[col] += n_pairs
+            pat_cols.append((n_pairs, frozenset(cols)))
             R[:, cols] += rs.multinomial(n_pairs, p, size=a.replicates)
         F = np.zeros(C)
         for c, v in first[t].items():
@@ -260,28 +300,32 @@ def main():
                     ("multi_pairs_at_max_alignments_tol%d" % t, multi_cap[t]),
                     ("class_patterns_tol%d" % t, len(patterns[t]))]
 
-        def emit(name, col_sel):
-            u = U[col_sel].sum() if isinstance(col_sel, list) else U[col_sel]
-            pick = (lambda X: X[..., col_sel].sum(axis=-1)) if isinstance(col_sel, list) else (lambda X: X[..., col_sel])
+        def emit(level, name, col_sel):
+            sel = frozenset(col_sel)
+            u = U[col_sel].sum()
+            pick = lambda X: X[..., col_sel].sum(axis=-1)
+            # upper bound: each multi-mapped pair counted once if any of its candidates is in the row's categories
+            up = u + sum(n for n, cols in pat_cols if cols & sel)
             r = pick(R) * 100.0 / N
             rm = (pick(R) - u) * 100.0 / M if M > 0 else np.full(a.replicates, np.nan)
-            cl = [cls_list[i] for i in col_sel] if isinstance(col_sel, list) else [cls_list[col_sel]]
+            cl = [cat_list[i] for i in col_sel]
             al = sum(allo[c] for c in cl)
             al_m = sum(allo_by_tag["A"][c] + allo_by_tag["Z"][c] for c in cl)
             al_z = sum(allo_by_tag["Z"][c] for c in cl)
-            row = [t, name, int(u), pct(u, N), pct(pick(UP), N), pct(pick(E), N), float(r.mean()),
+            row = [t, name, int(u), pct(u, N), pct(up, N), pct(pick(E), N), float(r.mean()),
                    float(np.percentile(r, lo_q)), float(np.percentile(r, hi_q)), pct(pick(F), N), int(al),
                    pct(al, counts["allo:allo_pairs"]),
                    pct(pick(E) - u, M), float(np.nanmean(rm)) if M else float("nan"),
                    float(np.percentile(rm, lo_q)) if M else float("nan"),
                    float(np.percentile(rm, hi_q)) if M else float("nan"),
-                   pct(pick(F) - u, M), pct(al_m, allo_multi_total), int(al_z)]
+                   pct(pick(F) - u, M), pct(al_m, allo_multi_total), int(al_z), level]
             rows.append(row)
             return row
 
-        for i, c in enumerate(cls_list):
-            emit(c, i)
-        anyrow = emit(ANY, censat_idx)
+        for level, name, cols in row_defs:
+            row = emit(level, name, cols)
+            if level == "primary" and name == ANY:
+                anyrow = row
         if t == 0:
             mqc = {"pct_unique_only": anyrow[3], "pct_upper": anyrow[4], "pct_random_mean": anyrow[6],
                    "pct_random_lo": anyrow[7], "pct_random_hi": anyrow[8], "pct_first_listed": anyrow[9],
@@ -290,7 +334,7 @@ def main():
     header = ["tolerance", "censat_class", "unique_pairs", "pct_lower_unique_only", "pct_upper", "pct_expected_random",
               "pct_random_mean", "pct_random_lo", "pct_random_hi", "pct_first_listed", "allo_pairs", "pct_allo",
               "multi_pct_expected_random", "multi_pct_random_mean", "multi_pct_random_lo", "multi_pct_random_hi",
-              "multi_pct_first_listed", "multi_pct_allo", "allo_pairs_ZZ"]
+              "multi_pct_first_listed", "multi_pct_allo", "allo_pairs_ZZ", "level"]
     outs = {}
 
     def write(path, lines):
@@ -317,8 +361,9 @@ def main():
            "pct_allo", "pct_upper")))])
     for tmp, path in outs.items():
         os.replace(tmp, path)
-    sys.stderr.write("%s: %d read pairs, %d candidate pairs, %d CenSat classes, tolerances %s\n"
-                     % (a.sample, N, n_cands, len(cls_list) - 1, tols))
+    sys.stderr.write("%s: %d read pairs, %d candidate pairs, %d CenSat primary classes, %d secondary classes, "
+                     "%d categories, tolerances %s\n"
+                     % (a.sample, N, n_cands, len([p for p in prim_list if p != NON]), len(sec_list), C, tols))
 
 
 

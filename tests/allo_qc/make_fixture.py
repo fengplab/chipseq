@@ -9,8 +9,8 @@ Synthetic fixture for the Allo QC step (tests/allo_qc/run_test.sh). Writes, into
 Design (fragments are 300 bp; midpoint = POS0 + 150):
   1000 unique pairs outside CenSat, 500 unique pairs in hsat2
    600 pairs, 2 tied candidates: hsat2 (listed first) + outside CenSat        -> Allo picks outside (ZZ)
-   300 pairs, 2 tied: active_hor (first) + outside, plus hsat2 6 points worse  -> Allo picks active_hor (ZA)
-    40 pairs, 1 candidate in the active_hor/ct overlap                        -> 'multiple_classes'
+   300 pairs, 2 tied: hor (first) + outside, plus hsat2 6 points worse  -> Allo picks hor (ZA)
+    40 pairs, 1 candidate in the hor/ct overlap                        -> 'multiple_classes'
     10 pairs with 25 tied candidates outside CenSat (Bowtie2 -k cap)          -> Allo picks the first (ZZ)
     50 pairs with an N in R2 and 20 unaligned pairs                           -> excluded, as by Allo
 """
@@ -69,8 +69,8 @@ def unmapped(name):
 
 NON = 60000 - 150          # midpoint 60000: outside CenSat
 HSAT = 15000 - 150         # midpoint 15000: hsat2
-HOR = 32000 - 150          # midpoint 32000: active_hor
-BOTH = 35500 - 150         # midpoint 35500: active_hor and ct overlap
+HOR = 32000 - 150          # midpoint 32000: hor
+BOTH = 35500 - 150         # midpoint 35500: hor and ct overlap
 
 cand = pysam.AlignmentFile(os.path.join(out, "candidates.bam"), "wb", header=hdr)
 allo = pysam.AlignmentFile(os.path.join(out, "allo.bam"), "wb", header=hdr)
@@ -133,25 +133,43 @@ cand.close()
 allo.close()
 
 with open(os.path.join(out, "censat.bed"), "w") as fh:
-    # column 8 (family) differs from column 7 (class), as in real CenSat output, so reading the wrong column fails
-    fh.write("chrA\t10000\t20000\thsat2_1\t0\t.\thsat2\thsat2_1(fam)\n")
-    fh.write("chrA\t30000\t40000\tactive_hor_1\t0\t.\tactive_hor\tactive_hor_1(fam)\n")
-    fh.write("chrA\t35000\t36000\tct_1\t0\t.\tct\tct_1(fam)\n")
+    # column 8 holds the secondary classes (comma-separated, NA = none), as written by FEATURES_TO_BED/BIGBED_TO_BED;
+    # it differs from column 7, so reading the wrong column fails
+    fh.write("chrA\t10000\t20000\thsat2_1(SA,SB)\t0\t.\thsat2\tSA,SB\n")
+    fh.write("chrA\t30000\t40000\thor_1(S1H1L)\t0\t.\thor\tS1H1L\n")
+    fh.write("chrA\t35000\t36000\tct_1\t0\t.\tct\tNA\n")
 
 N = 1000 + 500 + 600 + 300 + 40 + 10
 with open(os.path.join(out, "expected.tsv"), "w") as fh:
-    fh.write("tolerance\tcensat_class\tcolumn\tvalue\n")
+    fh.write("tolerance\tlevel\tcensat_class\tcolumn\tvalue\n")
     rows = [
         (0, "hsat2", "unique_pairs", 500), (0, "hsat2", "pct_lower_unique_only", 100 * 500 / N),
         (0, "hsat2", "pct_upper", 100 * 1100 / N), (0, "hsat2", "pct_expected_random", 100 * 800 / N),
         (0, "hsat2", "pct_first_listed", 100 * 1100 / N), (0, "hsat2", "pct_allo", 100 * 500 / N),
-        (0, "active_hor", "pct_expected_random", 100 * 150 / N), (0, "active_hor", "pct_upper", 100 * 300 / N),
-        (0, "active_hor", "pct_allo", 100 * 300 / N), (0, "multiple_classes", "unique_pairs", 40),
+        (0, "hor", "pct_expected_random", 100 * 150 / N), (0, "hor", "pct_upper", 100 * 300 / N),
+        (0, "hor", "pct_allo", 100 * 300 / N), (0, "multiple_classes", "unique_pairs", 40),
         (0, "hsat2", "multi_pct_expected_random", 100 * 300 / 910), (0, "hsat2", "multi_pct_allo", 0.0),
         (0, "any_CenSat", "pct_allo", 100 * 840 / N),
         (6, "hsat2", "pct_expected_random", 100 * (500 + 300 + 100) / N), (6, "hsat2", "pct_upper", 100 * 1400 / N),
-        (6, "active_hor", "pct_expected_random", 100 * 100 / N),
+        (6, "hor", "pct_expected_random", 100 * 100 / N),
+        # any_CenSat upper bound counts each multi-mapped pair once: at t=6 the 300 hor/outside pairs also have an
+        # hsat2 candidate, and must not be counted twice (540 unique in CenSat + 600 + 300)
+        (6, "any_CenSat", "pct_upper", 100 * 1440 / N), (0, "any_CenSat", "pct_upper", 100 * 1440 / N),
+    ]
+    sec_rows = [
+        # SA and SB: every hsat2 fragment (the hsat2 feature carries both)
+        (0, "SA", "unique_pairs", 500), (0, "SA", "pct_expected_random", 100 * 800 / N),
+        (0, "SA", "pct_upper", 100 * 1100 / N), (0, "SA", "pct_allo", 100 * 500 / N),
+        (0, "SB", "pct_first_listed", 100 * 1100 / N), (6, "SB", "pct_upper", 100 * 1400 / N),
+        # S1H1L: the hor feature, including the 40 midpoints in the hor/ct overlap (secondaries are a union there)
+        (0, "S1H1L", "unique_pairs", 40), (0, "S1H1L", "pct_expected_random", 100 * (150 + 40) / N),
+        (0, "S1H1L", "pct_upper", 100 * (300 + 40) / N), (0, "S1H1L", "pct_allo", 100 * (300 + 40) / N),
+        (0, "S1H1L", "allo_pairs_ZZ", 0),
+        # no CenSat midpoint is in a feature without a secondary class only (ct overlaps hor everywhere it is hit)
+        (0, "no_secondary", "unique_pairs", 0), (0, "no_secondary", "pct_allo", 0.0),
     ]
     for t, c, col, v in rows:
-        fh.write("%d\t%s\t%s\t%.6g\n" % (t, c, col, v))
+        fh.write("%d\tprimary\t%s\t%s\t%.6g\n" % (t, c, col, v))
+    for t, c, col, v in sec_rows:
+        fh.write("%d\tsecondary\t%s\t%s\t%.6g\n" % (t, c, col, v))
 print("fixture: %d kept read pairs" % N)

@@ -26,25 +26,35 @@ echo "== 1. full run"
 run_all fix/censat.bed
 python3 - <<'E' || fail "expected values"
 import csv, math
-rows = {(r["tolerance"], r["censat_class"]): r for r in csv.DictReader(open("S1_REP1.allo_qc.censat.tsv"), delimiter="\t")}
+rows = {(r["tolerance"], r["level"], r["censat_class"]): r
+        for r in csv.DictReader(open("S1_REP1.allo_qc.censat.tsv"), delimiter="\t")}
 bad = 0
 for e in csv.DictReader(open("fix/expected.tsv"), delimiter="\t"):
-    got = float(rows[(e["tolerance"], e["censat_class"])][e["column"]])
+    got = float(rows[(e["tolerance"], e["level"], e["censat_class"])][e["column"]])
     want = float(e["value"])
     ok = math.isclose(got, want, rel_tol=1e-5, abs_tol=1e-9)
-    print("  %-4s %-17s %-27s want %-10.6g got %-10.6g %s" % (e["tolerance"], e["censat_class"], e["column"], want, got, "ok" if ok else "MISMATCH"))
+    print("  %-4s %-9s %-17s %-27s want %-10.6g got %-10.6g %s" % (e["tolerance"], e["level"], e["censat_class"], e["column"], want, got, "ok" if ok else "MISMATCH"))
     bad += not ok
+levels = {k[1] for k in rows}
+if levels != {"primary", "secondary"}:
+    print("  levels:", levels); bad += 1
+want_sec = {"SA", "SB", "S1H1L", "no_secondary"}
+got_sec = {k[2] for k in rows if k[1] == "secondary"}
+if got_sec != want_sec:
+    print("  secondary rows %s, want %s" % (sorted(got_sec), sorted(want_sec))); bad += 1
 # random interval must contain the exact expectation and be centred on it
-for (t, c), r in rows.items():
+for (t, lv, c), r in rows.items():
     lo, hi, m, ex = (float(r[k]) for k in ("pct_random_lo", "pct_random_hi", "pct_random_mean", "pct_expected_random"))
     if not (lo - 1e-9 <= ex <= hi + 1e-9 and lo <= m <= hi):
         print("  interval does not contain expectation:", t, c, lo, ex, hi); bad += 1
     if abs(m - ex) > 0.05 * max(hi - lo, 1e-6) + 0.5:
         print("  random mean far from expectation:", t, c, m, ex); bad += 1
+    if float(r["pct_upper"]) > 100 + 1e-9:
+        print("  upper bound above 100%:", t, lv, c, r["pct_upper"]); bad += 1
 # shares add to 100 per tolerance (classes only, without any_CenSat)
 for t in ("0", "6"):
     for col in ("pct_lower_unique_only", "pct_expected_random", "pct_random_mean", "pct_first_listed", "pct_allo"):
-        s = sum(float(r[col]) for (tt, c), r in rows.items() if tt == t and c != "any_CenSat")
+        s = sum(float(r[col]) for (tt, lv, c), r in rows.items() if tt == t and lv == "primary" and c != "any_CenSat")
         if col == "pct_lower_unique_only":
             continue
         if not math.isclose(s, 100, rel_tol=1e-6):
