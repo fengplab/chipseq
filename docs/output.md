@@ -312,9 +312,9 @@ The [featureCounts](http://bioinf.wehi.edu.au/featureCounts/) tool is used to co
 - `genome/annotation/`
   - `repeatmasker.bb`, `censat.bb`: BigBeds built by the pipeline; pass them back with `--repeatmasker_bigbed` / `--censat_bigbed` to avoid re-calculating them.
   - `repeatmasker/*.rmsk.out`: RepeatMasker output (only with `--run_repeatmasker`).
-  - `censat_classification/` (with `--censat_bed`):
-    - `censat.censat_classification.txt`: readable summary of the CenSat reclassification (`--censat_class_map`) and secondary-class parsing: features with and without secondary classes; raw class -> primary class with features and bp (kept, merged, unchanged); secondary classes within each primary class; each secondary class across primary classes (and whether it ends in `L`); possible parsing artifacts (unclosed or unbalanced parentheses, text after `)`, nested parentheses, empty or repeated entries, unusual characters, very long or single-feature secondary classes).
-    - `censat.censat_secondary.tsv`: one row per feature and secondary class (`NA` when none): coordinates, full name, raw class, primary class, secondary class, number of secondary classes, artifacts.
+  - `censat_classification/`:
+    - `censat.censat_classification.txt`: readable summary of the CenSat reclassification (`--censat_class_map`) and secondary-class parsing: the secondary-class rules (`--censat_secondary_rules`) with the features each changed; features with and without secondary classes; raw class -> primary class with features and bp (kept, merged, unchanged); secondary classes within each primary class; each secondary class across primary classes (and whether it ends in `L`); possible parsing artifacts (unclosed or unbalanced parentheses, text after `)`, nested parentheses, empty or repeated entries, suffix fragments without a base entry, digit-only entries, unusual characters, very long or single-feature secondary classes).
+    - `censat.censat_secondary.tsv`: one row per feature and secondary class (`NA` when none): coordinates, full name, raw class, primary class, secondary class, number of secondary classes, artifacts, and the original parenthetical text (`description`).
 - `<ALIGNER>/merged_library/macs3/<PEAK_TYPE>/feature_annotation/<SAMPLE>/` and `.../consensus/<ANTIBODY>/feature_annotation/`, one set of files per feature set (`repeatmasker`, `censat`):
   - `*.all_overlaps.tsv`: every peak/feature overlap with overlap length, `peak_pct_covered` (% of the peak), `feature_pct_covered` (% of the feature), `feature_covered_pass`, `peak_covered_pass` and the combined `passes_filter`.
   - `*.overlap_filtered.tsv`: overlaps passing the overlap filter; by default the peak covers >= 80% of the feature OR the feature covers >= 80% of the peak (`--feature_min_overlap`, `--peak_min_overlap`, `--feature_overlap_mode`).
@@ -445,7 +445,7 @@ Reference genome-specific files can be useful to keep for the downstream process
   - `censat_blacklist.report.tsv`: per selected class, features and bp; the settings; merged bp of the CenSat part, of the `--blacklist` file, their overlap and the combined blacklist.
   - `censat_classes.tsv`: every class in the CenSat file with feature counts and bp.
   - `censat.features.bed`, `censat.chrom_report.tsv`: the CenSat annotation on this genome's chromosome names (column 7 primary class, column 8 secondary classes), and how its names were matched.
-  - `censat.censat_classification.txt`, `censat.censat_secondary.tsv`: as in `genome/annotation/censat_classification/` (with `--censat_bed`).
+  - `censat.censat_classification.txt`, `censat.censat_secondary.tsv`: as in `genome/annotation/censat_classification/`.
 - `genome/effective_genome_size/` (unless `--macs_gsize` is given)
   - `kmers.txt`: the effective genome size given to MACS3 (distinct read-length k-mers); `report.txt`: khmer's report.
   - `include_regions.bp.tsv` (with a blacklist or `--exclude_contigs`): bp of the host genome, of the regions counted, and removed.

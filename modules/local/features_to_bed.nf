@@ -15,6 +15,7 @@ process FEATURES_TO_BED {
     path  sizes
     path  alias   // optional chromosome alias table ([] if none)
     path  class_map // CenSat raw_class -> primary_class TSV ([] if none); used only for meta.id 'censat'
+    path  secondary_rules // CenSat secondary-class rules TSV ([] if none); used only for meta.id 'censat'
 
     output:
     tuple val(meta), path("*.prepared.bed")    , emit: bed
@@ -38,6 +39,7 @@ process FEATURES_TO_BED {
         --report ${prefix}.source.chrom_report.tsv \\
         ${alias ? "--alias ${alias}" : ''} \\
         ${meta.id == 'censat' && class_map ? "--class-map ${class_map}" : ''} \\
+        ${meta.id == 'censat' && secondary_rules ? "--secondary-rules ${secondary_rules}" : ''} \\
         ${meta.id == 'censat' ? "--class-report ${prefix}" : ''} \\
         ${params.chrom_names_strict ? '' : '--allow_none'} \\
         $args

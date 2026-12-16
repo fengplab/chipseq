@@ -28,7 +28,7 @@ include { CHROMAP_INDEX        } from '../../modules/nf-core/chromap/index/main'
 include { GTF2BED                  } from '../../modules/local/gtf2bed'
 include { GENOME_BLACKLIST_REGIONS } from '../../modules/local/genome_blacklist_regions'
 include { STAR_GENOMEGENERATE      } from '../../modules/local/star_genomegenerate'
-include { BIGBED_TO_BED as CENSAT_BLACKLIST_BIGBED_TO_BED     } from '../../modules/local/bigbed_to_bed'
+include { BIGBED_TO_SOURCE_BED as CENSAT_BLACKLIST_BIGBED_TO_SOURCE } from '../../modules/local/bigbed_to_source_bed'
 include { FEATURES_TO_BED as CENSAT_BLACKLIST_FEATURES_TO_BED } from '../../modules/local/features_to_bed'
 include { CENSAT_BLACKLIST         } from '../../modules/local/censat_blacklist'
 
@@ -208,26 +208,25 @@ workflow PREPARE_GENOME {
     if (params.censat_blacklist_classes) {
         def ch_feature_alias = params.feature_chrom_alias ? file(params.feature_chrom_alias, checkIfExists: true) : []
         def ch_class_map     = params.censat_class_map ? file(params.censat_class_map, checkIfExists: true) : []
-        def ch_censat_features
+        def ch_sec_rules     = params.censat_secondary_rules ? file(params.censat_secondary_rules, checkIfExists: true) : []
+        def ch_censat_source
         if (params.censat_bigbed) {
-            CENSAT_BLACKLIST_BIGBED_TO_BED (
-                Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]),
-                ch_chrom_sizes,
-                ch_feature_alias,
-                ch_class_map
-            )
-            ch_censat_features = CENSAT_BLACKLIST_BIGBED_TO_BED.out.bed
-            ch_versions = ch_versions.mix(CENSAT_BLACKLIST_BIGBED_TO_BED.out.versions)
+            // read back to BED and classified like a BED source (classes are made only by FEATURES_TO_BED)
+            CENSAT_BLACKLIST_BIGBED_TO_SOURCE ( Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]) )
+            ch_censat_source = CENSAT_BLACKLIST_BIGBED_TO_SOURCE.out.bed
+            ch_versions = ch_versions.mix(CENSAT_BLACKLIST_BIGBED_TO_SOURCE.out.versions)
         } else {
-            CENSAT_BLACKLIST_FEATURES_TO_BED (
-                Channel.of([ [ id:'censat' ], file(params.censat_bed, checkIfExists: true) ]),
-                ch_chrom_sizes,
-                ch_feature_alias,
-                ch_class_map
-            )
-            ch_censat_features = CENSAT_BLACKLIST_FEATURES_TO_BED.out.bed
-            ch_versions = ch_versions.mix(CENSAT_BLACKLIST_FEATURES_TO_BED.out.versions)
+            ch_censat_source = Channel.of([ [ id:'censat' ], file(params.censat_bed, checkIfExists: true) ])
         }
+        CENSAT_BLACKLIST_FEATURES_TO_BED (
+            ch_censat_source,
+            ch_chrom_sizes,
+            ch_feature_alias,
+            ch_class_map,
+            ch_sec_rules
+        )
+        def ch_censat_features = CENSAT_BLACKLIST_FEATURES_TO_BED.out.bed
+        ch_versions = ch_versions.mix(CENSAT_BLACKLIST_FEATURES_TO_BED.out.versions)
         CENSAT_BLACKLIST (
             ch_censat_features,
             ch_chrom_sizes,

@@ -646,6 +646,15 @@
                     "description": "CenSat primary-class map: raw_class<TAB>primary_class. Raw classes not listed keep their name.",
                     "help_text": "The raw class is the CenSat name without its parenthetical description and trailing '_<number>' parts. The default map keeps the CenSat v2.1 arrays hsat1B_Y, hsat3_Y, hor_X, hor_Y, bsat_Y, censat_Y and ct_Y as separate primary classes and merges the other X/Y twins into their main class. Secondary classes (the comma-separated entries in parentheses) are kept in the family column."
                 },
+                "censat_secondary_rules": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "fa_icon": "fas fa-tags",
+                    "default": "${projectDir}/assets/censat_secondary_rules.tsv",
+                    "description": "CenSat secondary-class rules (renames, merges, suffix fragments, short-label prefixes).",
+                    "help_text": "Tab-separated: rule, primary, from, to, note. Rule types replace, continue, rename, regex, prefix_max_len, prefix_name and prefix_exempt; see the header of the default file. Applied when CenSat secondary classes are parsed from the feature names."
+                },
                 "censat_blacklist_classes": {
                     "type": "string",
                     "fa_icon": "fas fa-ban",

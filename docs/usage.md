@@ -255,9 +255,33 @@ Every CenSat feature gets a **primary class** and zero or more **secondary class
 
 - **Raw class**: the name without its parenthetical description and trailing `_<number>` parts.
 - **Primary class**: the raw class looked up in `--censat_class_map` (default `assets/censat_class_map.tsv`; tab-separated `raw_class`, `primary_class`, optional note; `#` comments). Raw classes not in the map keep their name. The default map keeps the CenSat v2.1 X/Y arrays `hsat1B_Y`, `hsat3_Y`, `hor_X`, `hor_Y`, `bsat_Y`, `censat_Y` and `ct_Y` as their own primary classes and merges the other X/Y twins into the main class (`censat_X` -> `censat`, `ct_X` -> `ct`, `dhor_X` -> `dhor`, `gsat_X` and `gsat_Y` -> `gsat`, `mon_X` and `mon_Y` -> `mon`).
-- **Secondary classes**: the comma-separated entries inside the parentheses (spaces trimmed, repeats removed). One feature can have several, and the same secondary class can occur under several primary classes. CenSat v2.1 has no `active_hor` class: active HOR arrays are marked by a secondary class ending in `L` (e.g. `S1C1/5/19H1L`).
+- **Secondary classes**: the entries inside the parentheses, split on `,` and `;` (spaces trimmed, repeats removed), then corrected by `--censat_secondary_rules` (below). One feature can have several, and the same secondary class can occur under several primary classes. CenSat v2.1 has no `active_hor` class: active HOR arrays are marked by a secondary class ending in `L` (e.g. `S1C1/5/19H1L`).
 
-The primary class is in column 7 and the secondary classes (comma-separated, `NA` if none) in column 8 of the CenSat features BED. The peak annotation tables, plots and `--censat_blacklist_classes` use the primary class; `--run_allo_qc` reports both. With `--censat_bed`, a text summary of the reclassification and the secondary-class parsing (counts, secondary classes per primary class and across primary classes, and possible parsing artifacts such as unclosed parentheses or repeated entries) is written to `genome/annotation/censat_classification/` (and to `genome/censat_blacklist/` with `--censat_blacklist_classes`). With `--censat_bigbed` the same rules are applied but no summary is written. A `censat.bb` published by an earlier version of the pipeline carries the old family labels (the full feature name) in column 8: rebuild it from the BED.
+**Secondary-class rules** (`--censat_secondary_rules`, default `assets/censat_secondary_rules.tsv`; tab-separated `rule`, `primary` (`*` or comma-separated primary classes), `from`, `to`, note). Applied in this order:
+
+| rule | what it does | default rules |
+| --- | --- | --- |
+| `replace` | replaces whole entries in the raw parenthetical text, before splitting | `rnd-6_family-13719,20` -> `rnd-6_family-13719`, `rnd-6_family-13720` |
+| `continue` | an entry matching the regex is a suffix of the entry before it | `hor`: `S3C1H2-A,B` -> `S3C1H2-A`, `S3C1H2-B` |
+| `rename` | exact entry; `NA` removes it | `ACRO_Composite` -> `ACRO_composite`, `HSAT5` -> `HSat5`, `TAR/GSATII` -> `GSATII/TAR`, `TAR1` -> `TAR` (`GSATII/TAR1` is kept), `Unknown` -> none, `no_beta` -> `LSAU_BSR_only`, `5S` -> `5SrDNA` |
+| `regex` | full-match regular expression (`\1` = group) | leading zeros: `SF01` -> `SF1`, `S01C3H2` -> `S1C3H2` |
+| `prefix_max_len`, `prefix_name`, `prefix_exempt` | entries of at most 2 characters get the primary-class prefix; X/Y twins share the autosomal prefix | `B` -> `HSat2B` / `HSat3B`, `A4` (hsat3 and hsat3_Y) -> `HSat3A4`, `A` (hor without a base entry) -> `horA` |
+
+Entries are not split on `/`, because HOR names use it for chromosomes (`S1C1/5/19H1L`). The classification summary starts with each rule and the number of features it changed, and names any rule that changed nothing.
+
+**Previewing the parsing** before a run (cluster, login node, from the project directory; Python 3 standard library only):
+
+```bash
+mkdir -p logs censat_preview
+awk -F'\t' 'BEGIN{OFS="\t"} !/^(#|track|browser)/ { if ($3 > m[$1]) m[$1] = $3 } END { for (c in m) print c, m[c] }' \
+    censat.bed | LC_ALL=C sort > censat_preview/censat.sizes
+python3 bin/features_to_bed.py censat.bed censat_preview/censat.sizes censat_preview/censat.preview.bed \
+    --format bed --type censat --class-map assets/censat_class_map.tsv \
+    --secondary-rules assets/censat_secondary_rules.tsv --class-report censat_preview/censat \
+    2>&1 | tee logs/censat_preview_$(date +%Y%m%d-%H%M%S).log
+```
+
+The primary class is in column 7 and the secondary classes (comma-separated, `NA` if none) in column 8 of the CenSat features BED. The peak annotation tables, plots and `--censat_blacklist_classes` use the primary class; `--run_allo_qc` reports both. A text summary of the reclassification and the secondary-class parsing (rules applied, counts, secondary classes per primary class and across primary classes, and possible parsing artifacts such as unclosed parentheses or repeated entries) is written to `genome/annotation/censat_classification/` (and to `genome/censat_blacklist/` with `--censat_blacklist_classes`). A `--censat_bigbed` is read back to BED and classified the same way as `--censat_bed` (one parser for both), then rebuilt and published as `genome/annotation/censat.bb`; a `censat.bb` from an earlier version of this pipeline, whose column 8 holds the full feature name, is recognised and classified again from the names.
 
 ### RepeatMasker / CenSat peak annotation
 

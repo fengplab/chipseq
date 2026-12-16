@@ -93,13 +93,15 @@ def censat_class(name):
 
 
 SECONDARY_OK = re.compile(r"^[A-Za-z0-9_./+\-]+$")
+SECONDARY_SEP = re.compile(r"[,;]")
+RULE_TYPES = ("replace", "continue", "rename", "regex", "prefix_max_len", "prefix_name", "prefix_exempt")
 
 
-def censat_secondary(name):
-    """Secondary classes from the parenthetical description, and any parsing artifacts found."""
+def censat_description(name):
+    """Text inside the name's parentheses (None if there are none) and any parsing artifacts found."""
     i = name.find("(")
     if i < 0:
-        return [], (["unbalanced_parentheses"] if ")" in name else [])
+        return None, (["unbalanced_parentheses"] if ")" in name else [])
     artifacts = []
     j = name.rfind(")")
     if j < i:
@@ -111,20 +113,143 @@ def censat_secondary(name):
             artifacts.append("text_after_parenthesis")
     if "(" in inner or ")" in inner:
         artifacts.append("nested_parentheses")
-    raw = [t.strip() for t in inner.split(",")]
-    if any(t == "" for t in raw):
-        artifacts.append("empty_entry")
-    tokens = []
-    for t in raw:
-        if t and t not in tokens:
-            tokens.append(t)
-        elif t:
-            artifacts.append("repeated_entry")
-    for t in tokens:
-        if not SECONDARY_OK.match(t):
-            artifacts.append("unusual_characters")
-            break
-    return tokens, artifacts
+    return inner, artifacts
+
+
+class SecondaryRules(object):
+    """CenSat secondary-class rules (--secondary-rules TSV: rule, primary, from, to[, note]), applied in this order:
+
+    replace         whole entries in the raw description, before splitting ('a,20' -> 'a,b')
+    (split)         on ',' and ';'; entries are trimmed
+    continue        an entry matching the regex 'from' (e.g. ^[A-Z]$) is a suffix of the entry before it:
+                    'S3C1H2-A,B' -> S3C1H2-A, S3C1H2-B ('to' is the joiner, e.g. '-')
+    rename / regex  exact entry / full-match regex substitution, in file order; 'to' = NA removes the entry
+    prefix_*        entries of at most prefix_max_len characters get the primary's prefix (prefix_name; default:
+                    the primary class without _X/_Y), unless listed in prefix_exempt
+    Then repeated entries are removed. 'primary' is '*' or comma-separated primary classes (after --class-map)."""
+
+    def __init__(self, path=None):
+        self.rules = []          # (index, type, primaries or None, from, to, compiled)
+        self.prefix_max = 0
+        self.prefix_name = {}
+        self.exempt = set()
+        self.hits = {}
+        if not path:
+            return
+        with open(path) as fh:
+            for n, line in enumerate(fh, 1):
+                if not line.strip() or line.startswith("#"):
+                    continue
+                f = line.rstrip("\n").split("\t")
+                if len(f) < 3 or f[0] not in RULE_TYPES:
+                    sys.exit("ERROR: {} line {}: expected rule<TAB>primary<TAB>from<TAB>to with rule one of {}".format(
+                        path, n, ", ".join(RULE_TYPES)))
+                typ, prim, frm = f[0], f[1].strip(), f[2]
+                to = f[3] if len(f) > 3 else ""
+                prims = None if prim in ("*", "") else set(p.strip() for p in prim.split(","))
+                if typ == "prefix_max_len":
+                    self.prefix_max = int(frm)
+                elif typ == "prefix_name":
+                    for p in (prims or []):
+                        self.prefix_name[p] = frm
+                elif typ == "prefix_exempt":
+                    self.exempt.add(frm)
+                else:
+                    comp = None
+                    if typ == "replace":
+                        comp = re.compile(r"(^|[,;]\s*)" + re.escape(frm) + r"(?=\s*(?:[,;]|$))")
+                    elif typ in ("continue", "regex"):
+                        try:
+                            comp = re.compile(frm)
+                        except re.error as e:
+                            sys.exit("ERROR: {} line {}: bad regex '{}': {}".format(path, n, frm, e))
+                    if typ in ("rename", "regex") and to == "":
+                        sys.exit("ERROR: {} line {}: '{}' needs a 'to' value (NA removes the entry)".format(path, n, typ))
+                    self.rules.append((n, typ, prims, frm, to, comp))
+                    self.hits[n] = 0
+
+    def describe(self):
+        out = [(n, typ, ",".join(sorted(p)) if p else "*", frm, to) for n, typ, p, frm, to, _ in self.rules]
+        return out
+
+    def prefix_for(self, primary):
+        if primary in self.prefix_name:
+            return self.prefix_name[primary]
+        return re.sub(r"_[XY]$", "", primary)
+
+    def apply(self, inner, primary):
+        """Final secondary classes of one feature, its artifacts, and the rule lines that changed it."""
+        artifacts, used = [], set()
+        if inner is None:
+            return [], artifacts, used
+
+        def scoped(prims):
+            return prims is None or primary in prims
+
+        for n, typ, prims, frm, to, comp in self.rules:
+            if typ == "replace" and scoped(prims):
+                new = comp.sub(lambda m: m.group(1) + to, inner)
+                if new != inner:
+                    inner = new
+                    used.add(n)
+        raw = [t.strip() for t in SECONDARY_SEP.split(inner)]
+        if any(t == "" for t in raw):
+            artifacts.append("empty_entry")
+        tokens = [t for t in raw if t]
+        # suffix fragments
+        for n, typ, prims, frm, to, comp in self.rules:
+            if typ != "continue" or not scoped(prims):
+                continue
+            for i, t in enumerate(tokens):
+                if not comp.search(t):
+                    continue
+                if i == 0:
+                    artifacts.append("fragment_without_base")
+                    continue
+                prev = tokens[i - 1]
+                base = prev
+                k = prev.rfind(to) if to else -1
+                if k > 0 and comp.search(prev[k + len(to):]):
+                    base = prev[:k]
+                tokens[i] = base + to + t
+                used.add(n)
+        # renames, in file order
+        out = []
+        for t in tokens:
+            for n, typ, prims, frm, to, comp in self.rules:
+                if not scoped(prims) or t is None:
+                    continue
+                if typ == "rename" and t == frm:
+                    t = None if to == "NA" else to
+                    used.add(n)
+                elif typ == "regex":
+                    m = comp.fullmatch(t)
+                    if m:
+                        new = m.expand(to)
+                        t = None if new == "NA" else new
+                        used.add(n)
+            if t is not None:
+                out.append(t)
+        # prefixes for very short labels
+        final = []
+        for t in out:
+            if re.match(r"^\d+$", t):
+                artifacts.append("numeric_only_entry")
+            if self.prefix_max and len(t) <= self.prefix_max and t not in self.exempt:
+                t = self.prefix_for(primary) + t
+                used.add("prefix")
+            if t in final:
+                artifacts.append("repeated_entry")
+                continue
+            final.append(t)
+        for t in final:
+            if not SECONDARY_OK.match(t):
+                artifacts.append("unusual_characters")
+                break
+        for n in used:
+            if n != "prefix":
+                self.hits[n] += 1
+        return final, artifacts, used
 
 
 def read_class_map(path):
@@ -222,6 +347,12 @@ def parse_bed(fh, feature_type):
             rep, c, fm = split_repeat_name(name)
             if c is not None:
                 name, cls, fam = rep, c, fm
+        # A CenSat BED6+2 made by an earlier version of this pipeline (or a BigBed made from one) has the full
+        # feature name in the family column: derive the classes from the name again
+        if feature_type == "censat" and cls is not None and ("(" in fam or fam == name):
+            if "(" in fam:
+                name = fam          # the full name (the name column may have been shortened for bedToBigBed)
+            cls = fam = None
         if cls is None:
             if feature_type == "censat":
                 cls = censat_class(name)
@@ -270,6 +401,7 @@ def main(args=None):
     parser.add_argument("--report", default=None, help="Write a chromosome matching report here")
     parser.add_argument("--allow_none", action="store_true", help="Write an empty file instead of failing when no feature matches the genome")
     parser.add_argument("--class-map", default=None, help="CenSat raw_class -> primary_class TSV (--type censat)")
+    parser.add_argument("--secondary-rules", default=None, help="CenSat secondary-class rules TSV (--type censat; see SecondaryRules)")
     parser.add_argument("--class-report", default=None, help="CenSat: write PREFIX.censat_classification.txt and PREFIX.censat_secondary.tsv")
     a = parser.parse_args(args)
 
@@ -282,6 +414,7 @@ def main(args=None):
     records, skipped_chrom, skipped_len = [], 0, 0
     shortened = {}
     class_map = read_class_map(a.class_map) if a.type == "censat" else {}
+    rules = SecondaryRules(a.secondary_rules if a.type == "censat" else None)
     censat_rows = []        # (chrom, start, end, full name, raw class, primary class, [secondary], [artifacts])
     with open_any(a.input) as fh:
         if fmt == "rmsk_out":
@@ -303,15 +436,19 @@ def main(args=None):
                 continue
             if a.type == "censat":
                 raw_cls = cls
+                cls = class_map.get(raw_cls, raw_cls)
                 if fam is None:     # derived from the name: map the raw class, parse the secondary classes
-                    secondary, artifacts = censat_secondary(name)
+                    desc, artifacts = censat_description(name)
+                    secondary, more, _ = rules.apply(desc, cls)
+                    artifacts = list(dict.fromkeys(artifacts + more))
                 else:               # already classified (BED6+2 from this script): keep its secondary classes
+                    desc = fam
                     secondary = [] if fam in ("NA", "") else fam.split(",")
                     artifacts = []
-                cls = class_map.get(raw_cls, raw_cls)
                 secondary = [clean_text(s) for s in secondary]
                 fam = ",".join(secondary) if secondary else "NA"
-                censat_rows.append((chrom, start, end, name, raw_cls, cls, secondary, artifacts))
+                censat_rows.append((chrom, start, end, name, raw_cls, cls, secondary, artifacts,
+                                    "NA" if desc is None else desc))
             # The class is derived above from the full name; only the display labels are shortened
             cls = clean_text(cls)
             if len(cls.encode()) > MAX_FIELD:
@@ -329,7 +466,7 @@ def main(args=None):
             out.write("\t".join(map(str, r)) + "\n")
 
     if a.type == "censat" and a.class_report:
-        write_censat_report(a.class_report, censat_rows, class_map)
+        write_censat_report(a.class_report, censat_rows, class_map, rules)
 
     if a.report:
         with open(a.report, "w") as rep:
@@ -362,7 +499,7 @@ def main(args=None):
         )
 
 
-def write_censat_report(prefix, rows, class_map):
+def write_censat_report(prefix, rows, class_map, rules):
     """Readable summary of the CenSat reclassification and secondary-class parsing, plus a long table."""
     from collections import Counter, defaultdict
 
@@ -375,7 +512,7 @@ def write_censat_report(prefix, rows, class_map):
     pri_by_sec = defaultdict(Counter)
     n_sec_per_feature = Counter()
     artifacts = defaultdict(list)
-    for chrom, s, e, name, raw, pri, sec, art in rows:
+    for chrom, s, e, name, raw, pri, sec, art, desc in rows:
         bp = e - s
         raw_n[raw] += 1
         raw_bp[raw] += bp
@@ -407,6 +544,20 @@ def write_censat_report(prefix, rows, class_map):
     L.append("Without a secondary class:            {}".format(n - with_sec))
     L.append("Distinct primary classes: {}; distinct secondary classes: {}".format(len(pri_n), len(sec_n)))
     L.append("Secondary classes per feature: " + ", ".join("{} -> {} features".format(k, v) for k, v in sorted(n_sec_per_feature.items())))
+    L.append("")
+    L.append("0. Secondary-class rules (--secondary-rules), in the order applied")
+    if rules.rules or rules.prefix_max:
+        lines = [(n, typ, prim, frm, to, rules.hits[n]) for n, typ, prim, frm, to in rules.describe()]
+        L += table(("line", "rule", "primary", "from", "to", "features_changed"), lines)
+        if rules.prefix_max:
+            L.append("  prefix: entries of at most {} characters get the primary-class prefix ({}); exempt: {}".format(
+                rules.prefix_max, ", ".join("{}={}".format(k, v) for k, v in sorted(rules.prefix_name.items()))
+                or "primary class without _X/_Y", ", ".join(sorted(rules.exempt)) or "none"))
+        unused = [str(n) for n, typ, prim, frm, to in rules.describe() if rules.hits[n] == 0]
+        if unused:
+            L.append("  RULES THAT CHANGED NOTHING (check for typos), lines: " + ", ".join(unused))
+    else:
+        L.append("  none")
     L.append("")
     L.append("1. Reclassification (raw class from the name -> primary class)")
     lines = []
@@ -443,8 +594,10 @@ def write_censat_report(prefix, rows, class_map):
               ("unbalanced_parentheses", "')' without an opening '('"),
               ("text_after_parenthesis", "text after the closing ')'"),
               ("nested_parentheses", "parentheses inside the description"),
-              ("empty_entry", "empty entry between commas"),
-              ("repeated_entry", "the same secondary class twice in one name"),
+              ("empty_entry", "empty entry between separators"),
+              ("repeated_entry", "the same secondary class twice in one name (after the rules)"),
+              ("fragment_without_base", "a 'continue' fragment with no entry before it"),
+              ("numeric_only_entry", "an entry that is only digits (after the rules)"),
               ("unusual_characters", "characters other than letters, digits and _ . / + -")]
     for key, desc in checks:
         names = artifacts.get(key, [])
@@ -466,10 +619,12 @@ def write_censat_report(prefix, rows, class_map):
     with open(prefix + ".censat_classification.txt", "w") as fh:
         fh.write("\n".join(L) + "\n")
     with open(prefix + ".censat_secondary.tsv", "w") as fh:
-        fh.write("chrom\tstart\tend\tname\traw_class\tprimary_class\tsecondary_class\tn_secondary\tartifacts\n")
-        for chrom, s, e, name, raw, pri, sec, art in rows:
+        fh.write("chrom\tstart\tend\tname\traw_class\tprimary_class\tsecondary_class\tn_secondary\tartifacts\t"
+                 "description\n")
+        for chrom, s, e, name, raw, pri, sec, art, desc in rows:
             for t in (sec or ["NA"]):
-                fh.write("\t".join(map(str, (chrom, s, e, name, raw, pri, t, len(sec), ",".join(art) or "NA"))) + "\n")
+                fh.write("\t".join(map(str, (chrom, s, e, name, raw, pri, t, len(sec), ",".join(sorted(set(art))) or "NA",
+                                              desc))) + "\n")
 
 
 if __name__ == "__main__":
