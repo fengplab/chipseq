@@ -14,10 +14,12 @@ process FEATURES_TO_BED {
     tuple val(meta), path(annotation)
     path  sizes
     path  alias   // optional chromosome alias table ([] if none)
+    path  class_map // CenSat raw_class -> primary_class TSV ([] if none); used only for meta.id 'censat'
 
     output:
     tuple val(meta), path("*.prepared.bed")    , emit: bed
     tuple val(meta), path("*.chrom_report.tsv"), emit: report
+    tuple val(meta), path("*.censat_{classification.txt,secondary.tsv}"), emit: classification, optional: true
     path "versions.yml"           , emit: versions
 
     when:
@@ -35,6 +37,8 @@ process FEATURES_TO_BED {
         --type ${meta.id} \\
         --report ${prefix}.source.chrom_report.tsv \\
         ${alias ? "--alias ${alias}" : ''} \\
+        ${meta.id == 'censat' && class_map ? "--class-map ${class_map}" : ''} \\
+        ${meta.id == 'censat' ? "--class-report ${prefix}" : ''} \\
         ${params.chrom_names_strict ? '' : '--allow_none'} \\
         $args
 
@@ -42,5 +46,15 @@ process FEATURES_TO_BED {
     "${task.process}":
         python: \$(python --version | sed 's/Python //g')
     END_VERSIONS
+    """
+
+    stub:
+    def prefix = task.ext.prefix ?: "${meta.id}"
+    def censat = meta.id == 'censat' ? "touch ${prefix}.censat_classification.txt ${prefix}.censat_secondary.tsv" : ''
+    """
+    printf 'chr1\\t0\\t1\\tstub\\t0\\t.\\tstub\\tNA\\n' > ${prefix}.prepared.bed
+    touch ${prefix}.source.chrom_report.tsv
+    ${censat}
+    printf '"%s":\\n    python: stub\\n' "${task.process}" > versions.yml
     """
 }

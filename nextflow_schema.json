@@ -637,10 +637,19 @@
                     "fa_icon": "fas fa-file",
                     "description": "CenSat annotation BED (e.g. T2T-CHM13 censat BED), converted to BigBed by the pipeline."
                 },
+                "censat_class_map": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "fa_icon": "fas fa-exchange-alt",
+                    "default": "${projectDir}/assets/censat_class_map.tsv",
+                    "description": "CenSat primary-class map: raw_class<TAB>primary_class. Raw classes not listed keep their name.",
+                    "help_text": "The raw class is the CenSat name without its parenthetical description and trailing '_<number>' parts. The default map keeps the CenSat v2.1 arrays hsat1B_Y, hsat3_Y, hor_X, hor_Y, bsat_Y, censat_Y and ct_Y as separate primary classes and merges the other X/Y twins into their main class. Secondary classes (the comma-separated entries in parentheses) are kept in the family column."
+                },
                 "censat_blacklist_classes": {
                     "type": "string",
                     "fa_icon": "fas fa-ban",
-                    "description": "Comma-separated CenSat classes to add to the blacklist, e.g. 'rDNA,hsat2,hsat3'. 'name' matches a class exactly, 'name*' every class starting with 'name' (case-insensitive).",
+                    "description": "Comma-separated CenSat primary classes to add to the blacklist, e.g. 'rDNA,hsat2,hsat3'. 'name' matches a class exactly, 'name*' every class starting with 'name' (case-insensitive). Secondary classes are not used.",
                     "help_text": "Reads the CenSat annotation given with '--censat_bigbed' or '--censat_bed' (as for '--annotate_features'), keeps the named classes, merges them and takes the union with '--blacklist'. The run stops at genome preparation if an entry matches no class, listing the classes present. The combined blacklist, a per-class report and the full class list are written to <outdir>/genome/censat_blacklist/."
                 },
                 "censat_blacklist_pad": {
