@@ -41,10 +41,11 @@ def die(msg):
 
 
 def label_of(fields, bed_class_col):
+    # Labelled line = 6 midpoint columns + the CenSat BED's columns, so CenSat column c (1-based) is fields[5 + c].
     # -loj: no overlap -> the feature columns are '.' (chrom) and -1 (start)
     if fields[6] == "." and fields[7] == "-1":
         return NON
-    return fields[6 + bed_class_col]
+    return fields[5 + bed_class_col]
 
 
 def candidate_groups(path, bed_class_col):

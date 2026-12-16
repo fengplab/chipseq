@@ -133,9 +133,10 @@ cand.close()
 allo.close()
 
 with open(os.path.join(out, "censat.bed"), "w") as fh:
-    fh.write("chrA\t10000\t20000\thsat2_1\t0\t.\thsat2\thsat2\n")
-    fh.write("chrA\t30000\t40000\tactive_hor_1\t0\t.\tactive_hor\tactive_hor\n")
-    fh.write("chrA\t35000\t36000\tct_1\t0\t.\tct\tct\n")
+    # column 8 (family) differs from column 7 (class), as in real CenSat output, so reading the wrong column fails
+    fh.write("chrA\t10000\t20000\thsat2_1\t0\t.\thsat2\thsat2_1(fam)\n")
+    fh.write("chrA\t30000\t40000\tactive_hor_1\t0\t.\tactive_hor\tactive_hor_1(fam)\n")
+    fh.write("chrA\t35000\t36000\tct_1\t0\t.\tct\tct_1(fam)\n")
 
 N = 1000 + 500 + 600 + 300 + 40 + 10
 with open(os.path.join(out, "expected.tsv"), "w") as fh:
