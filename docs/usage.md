@@ -264,7 +264,7 @@ Every CenSat feature gets a **primary class** and zero or more **secondary class
 | `replace` | replaces whole entries in the raw parenthetical text, before splitting | `rnd-6_family-13719,20` -> `rnd-6_family-13719`, `rnd-6_family-13720` |
 | `continue` | an entry matching the regex is a suffix of the entry before it | `hor`: `S3C1H2-A,B` -> `S3C1H2-A`, `S3C1H2-B` |
 | `rename` | exact entry; `NA` removes it | `ACRO_Composite` -> `ACRO_composite`, `HSAT5` -> `HSat5`, `TAR/GSATII` -> `GSATII/TAR`, `TAR1` -> `TAR` (`GSATII/TAR1` is kept), `Unknown` -> none, `no_beta` -> `LSAU_BSR_only`, `5S` -> `5SrDNA` |
-| `regex` | full-match regular expression (`\1` = group) | leading zeros: `SF01` -> `SF1`, `S01C3H2` -> `S1C3H2` |
+| `regex` | full-match regular expression (`\1` = group) | `S01/1C3H1L` -> `S1C3H1L` (`S01/1` is the SF01/SF1 compatibility name); leading zeros: `SF01` -> `SF1`, `S01C3H2` -> `S1C3H2` |
 | `prefix_max_len`, `prefix_name`, `prefix_exempt` | entries of at most 2 characters get the primary-class prefix; X/Y twins share the autosomal prefix | `B` -> `HSat2B` / `HSat3B`, `A4` (hsat3 and hsat3_Y) -> `HSat3A4`, `A` (hor without a base entry) -> `horA` |
 
 Entries are not split on `/`, because HOR names use it for chromosomes (`S1C1/5/19H1L`). The classification summary starts with each rule and the number of features it changed, and names any rule that changed nothing.

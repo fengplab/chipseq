@@ -32,6 +32,7 @@ F = [  # chrom, start, end, name, primary, secondary after the rules
     ("chr1", 4200, 4300, "dhor_1_2(S01CMH1d)", "dhor", "S1CMH1d"),
     ("chr1", 4300, 4400, "hor_1_5(S1CMH3d)", "hor", "S1CMH3d"),                         # 'd' kept under hor
     ("chr1", 4400, 4500, "censat_1_8(20)", "censat", "censat20"),                       # numeric-only artifact
+    ("chr1", 4500, 4600, "hor_1_6(S01/1C3H1L)", "hor", "S1C3H1L"),                      # SF01/SF1 compatibility name
     ("chrX", 100, 300, "hor_X_1(S3CXH1L)", "hor_X", "S3CXH1L"),
     ("chrX", 400, 500, "mon_X_2(SF5)", "mon", "SF5"),
     ("chrX", 600, 700, "censat_X_1(GSATII)", "censat", "GSATII"),

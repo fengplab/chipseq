@@ -57,8 +57,8 @@ echo "   ok"
 
 echo "== 5. summary"
 S=$R/bed/censat.censat_classification.txt
-grep -q "Features on this genome's chromosomes: 33" "$S" || fail "feature count"
-grep -q "With at least one secondary class:    30 " "$S" || fail "secondary count: $(grep 'With at least' "$S")"
+grep -q "Features on this genome's chromosomes: 34" "$S" || fail "feature count"
+grep -q "With at least one secondary class:    31 " "$S" || fail "secondary count: $(grep 'With at least' "$S")"
 grep -Eq "^  gsat_Y +gsat +merged +1 +100 *$" "$S" || fail "gsat_Y merge not reported"
 grep -Eq "^  hor_X +hor_X +kept separate \(map\) +1 +200 *$" "$S" || fail "hor_X kept separate not reported"
 # rules table: every rule changed at least one fixture feature

@@ -15,6 +15,7 @@ rename	*	TAR1	TAR	duplicate (GSATII/TAR1 stays a separate label)
 rename	*	Unknown	NA	placeholder: no secondary class
 rename	*	no_beta	LSAU_BSR_only	more informative label (user decision, from the original source)
 rename	*	5S	5SrDNA	clearer label; long enough to need no prefix
+regex	*	S01/1(C.*)	S1\1	"S01/1" = SF01 (older name, kept for searches) or SF1: same superfamily, so S01/1C3H1L = S1C3H1L
 regex	*	SF0([0-9])	SF\1	leading zero: SF01 = SF1 (duplicates)
 regex	*	S0([0-9].*)	S\1	leading zero: S01C3H2 = S1C3H2 (duplicates)
 prefix_max_len	*	2		short labels (B, A1, A4, A, ...) get the primary-class prefix
