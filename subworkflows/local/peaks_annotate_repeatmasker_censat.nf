@@ -15,6 +15,7 @@ include { REPEATMASKER               } from '../../modules/local/repeatmasker'
 include { FEATURES_TO_BED            } from '../../modules/local/features_to_bed'
 include { UCSC_BEDTOBIGBED           } from '../../modules/local/ucsc_bedtobigbed'
 include { BIGBED_TO_BED              } from '../../modules/local/bigbed_to_bed'
+include { BIGBED_TO_SOURCE_BED       } from '../../modules/local/bigbed_to_source_bed'
 include { PEAK_FEATURE_INTERSECT     } from '../../modules/local/peak_feature_intersect'
 include { PLOT_PEAK_FEATURE_OVERLAPS } from '../../modules/local/plot_peak_feature_overlaps'
 
@@ -72,7 +73,11 @@ workflow PEAKS_ANNOTATE_REPEATMASKER_CENSAT {
     // CenSat
     //
     if (params.censat_bigbed) {
-        ch_bigbed = ch_bigbed.mix(Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]))
+        // CenSat classes are made only by FEATURES_TO_BED, so a CenSat BigBed is read back to BED and classified
+        // like a BED source (then rebuilt and published as censat.bb)
+        BIGBED_TO_SOURCE_BED ( Channel.of([ [ id:'censat' ], file(params.censat_bigbed, checkIfExists: true) ]) )
+        ch_source   = ch_source.mix(BIGBED_TO_SOURCE_BED.out.bed)
+        ch_versions = ch_versions.mix(BIGBED_TO_SOURCE_BED.out.versions)
     } else if (params.censat_bed) {
         ch_source = ch_source.mix(Channel.of([ [ id:'censat' ], file(params.censat_bed, checkIfExists: true) ]))
     } else {
@@ -83,11 +88,13 @@ workflow PEAKS_ANNOTATE_REPEATMASKER_CENSAT {
     // Build (and publish) BigBeds for sources that are not BigBed yet
     //
     def ch_class_map = params.censat_class_map ? file(params.censat_class_map, checkIfExists: true) : []
+    def ch_sec_rules = params.censat_secondary_rules ? file(params.censat_secondary_rules, checkIfExists: true) : []
     FEATURES_TO_BED (
         ch_source,
         ch_sizes_val,
         ch_alias,
-        ch_class_map
+        ch_class_map,
+        ch_sec_rules
     )
     ch_versions = ch_versions.mix(FEATURES_TO_BED.out.versions.first())
 
@@ -117,8 +124,7 @@ workflow PEAKS_ANNOTATE_REPEATMASKER_CENSAT {
     BIGBED_TO_BED (
         ch_bigbed,
         ch_sizes_val,
-        ch_alias,
-        ch_class_map
+        ch_alias
     )
     ch_versions = ch_versions.mix(BIGBED_TO_BED.out.versions.first())
 
@@ -164,7 +170,7 @@ workflow PEAKS_ANNOTATE_REPEATMASKER_CENSAT {
     bigbed          = ch_bigbed                                   // channel: [ val(meta), bigbed ]
     features_bed    = normalised.ok                       // channel: [ val(meta), bed ]
     chrom_report    = BIGBED_TO_BED.out.report                    // channel: [ val(meta), tsv ]
-    classification  = FEATURES_TO_BED.out.classification          // channel: [ val(meta), [ txt, tsv ] ] (CenSat from a BED)
+    classification  = FEATURES_TO_BED.out.classification          // channel: [ val(meta), [ txt, tsv ] ] (CenSat)
     all             = PEAK_FEATURE_INTERSECT.out.all              // channel: [ val(meta), val(feature), tsv ]
     covered         = PEAK_FEATURE_INTERSECT.out.covered          // channel: [ val(meta), val(feature), tsv ]
     peak_annotation = PEAK_FEATURE_INTERSECT.out.peak_annotation  // channel: [ val(meta), val(feature), tsv ]

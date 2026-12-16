@@ -2,8 +2,8 @@
  * Convert a (pre-generated or freshly built) BigBed of features to a normalised, sorted BED8:
  *   chrom  start  end  name  score  strand  class  family
  * 'class'/'family' are taken from autoSql fields named repClass/class/type and repFamily/family when present,
- * from RepeatMasker style names ('AluY#SINE/Alu'), or otherwise derived from the feature name
- * (CenSat: 'hsat2_2(...)' -> 'hsat2').
+ * from RepeatMasker style names ('AluY#SINE/Alu'), or otherwise the feature name. CenSat BigBeds must come from
+ * FEATURES_TO_BED + UCSC_BEDTOBIGBED (class and secondary classes already set); others stop the task.
  */
 process BIGBED_TO_BED {
     tag "$meta.id"
@@ -18,7 +18,6 @@ process BIGBED_TO_BED {
     tuple val(meta), path(bigbed)
     path  sizes
     path  alias   // optional chromosome alias table ([] if none)
-    path  class_map // CenSat raw_class -> primary_class TSV ([] if none); used only for meta.id 'censat'
 
     output:
     tuple val(meta), path("*.features.bed")    , emit: bed
@@ -34,18 +33,10 @@ process BIGBED_TO_BED {
     """
     bigBedToBed -header $bigbed raw.bed 2>/dev/null || bigBedToBed $bigbed raw.bed
 
-    # CenSat (same rules as bin/features_to_bed.py): primary class = name without '(...)' and trailing '_<number>',
-    # mapped with the class map; secondary classes = comma-separated entries inside the parentheses -> family column
-    awk -v type="${meta.id}" -v mapf="${class_map ?: ''}" 'BEGIN {
-            FS = OFS = "\\t"; cc = 0; fc = 0
-            if (type == "censat" && mapf != "") {
-                while ((getline line < mapf) > 0) {
-                    if (line ~ /^#/ || line ~ /^[[:space:]]*\$/) continue
-                    split(line, m, "\\t"); if (m[1] != "" && m[2] != "") cmap[m[1]] = m[2]
-                }
-                close(mapf)
-            }
-        }
+    # CenSat classes are made only by bin/features_to_bed.py (FEATURES_TO_BED): a CenSat BigBed reaching this step
+    # must carry its class/family columns (a BigBed built by the pipeline). Raw CenSat BigBeds go through
+    # BIGBED_TO_SOURCE_BED + FEATURES_TO_BED instead.
+    awk -v type="${meta.id}" 'BEGIN { FS = OFS = "\\t"; cc = 0; fc = 0 }
         NR == 1 && /^#/ {
             sub(/^#/, "")
             for (i = 1; i <= NF; i++) {
@@ -80,26 +71,11 @@ process BIGBED_TO_BED {
                 split(name, p, "#"); name = p[1]; cf = p[2]
                 n = split(cf, q, "/"); cls = q[1]; fam = (n > 1) ? q[2] : q[1]
             }
-            if (cls == "") {
-                cls = name
-                if (type == "censat") {
-                    sub(/\\(.*\$/, "", cls); while (cls ~ /_[0-9]+\$/) sub(/_[0-9]+\$/, "", cls)
-                    sec = ""; i = index(name, "(")
-                    if (i > 0) {
-                        inner = substr(name, i + 1); j = 0
-                        for (k = length(inner); k > 0; k--) if (substr(inner, k, 1) == ")") { j = k; break }
-                        if (j > 0) inner = substr(inner, 1, j - 1)
-                        nt = split(inner, tok, ","); delete seen_tok
-                        for (k = 1; k <= nt; k++) {
-                            t = tok[k]; gsub(/^[[:space:]]+|[[:space:]]+\$/, "", t)
-                            if (t == "" || (t in seen_tok)) continue
-                            seen_tok[t] = 1; sec = (sec == "") ? t : sec "," t
-                        }
-                    }
-                    fam = (sec == "") ? "NA" : sec
-                }
+            if (type == "censat" && !cc) {
+                print "ERROR: the CenSat BigBed has no class column; it should have been read by FEATURES_TO_BED (pipeline bug)" > "/dev/stderr"
+                exit 1
             }
-            if (type == "censat" && (cls in cmap)) cls = cmap[cls]
+            if (cls == "") cls = name
             if (cls == "") cls = "NA"
             if (fam == "") fam = cls
             gsub(/ /, "_", cls); gsub(/ /, "_", fam)
