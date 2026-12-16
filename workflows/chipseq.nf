@@ -649,7 +649,7 @@ workflow CHIPSEQ {
             .features_bed
             .filter { meta, bed -> meta.id == 'censat' }
             .map { meta, bed -> bed }
-            .ifEmpty { error("'--run_allo_qc': no usable CenSat features (none on this genome's chromosomes; see censat.source.chrom_report.tsv / censat.chrom_report.tsv)") }
+            .ifEmpty { error("'--run_allo_qc': no CenSat features available. Either an earlier CenSat step failed (see the first error above) or no feature is on this genome's chromosomes (see censat.source.chrom_report.tsv / censat.chrom_report.tsv).") }
             .first()
         BAM_ALLO_QC_CENSAT (
             ch_allo_candidates_bam,

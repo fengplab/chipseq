@@ -177,6 +177,21 @@ def clean_text(text):
     return text if text else "NA"
 
 
+# bedToBigBed rejects text fields longer than 255 characters ("name ... is too long"). CenSat v2.1 has names
+# that list many subunit families, e.g. 'censat_Y_13(COMP-subunit_RBMY_..., ..., SAT_rnd-1_family-10)'.
+MAX_FIELD = 255
+TRUNC_MARK = "..."
+
+
+def fit_field(text, counter, what):
+    """Shorten a name/family label to MAX_FIELD bytes (ending in '...'); count each shortened field."""
+    raw = text.encode()
+    if len(raw) <= MAX_FIELD:
+        return text
+    counter[what] = counter.get(what, 0) + 1
+    return raw[: MAX_FIELD - len(TRUNC_MARK)].decode(errors="ignore") + TRUNC_MARK
+
+
 def main(args=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", help="RepeatMasker .out, UCSC rmsk.txt or BED file (optionally gzipped)")
@@ -196,6 +211,7 @@ def main(args=None):
     sys.stderr.write("Input format: {}\n".format(fmt))
 
     records, skipped_chrom, skipped_len = [], 0, 0
+    shortened = {}
     with open_any(a.input) as fh:
         if fmt == "rmsk_out":
             it = parse_rmsk_out(fh)
@@ -214,7 +230,12 @@ def main(args=None):
             if end <= start:
                 skipped_len += 1
                 continue
-            records.append((chrom, start, end, clean_text(name), clean_score(score), strand, clean_text(cls), clean_text(fam)))
+            # The class is derived above from the full name; only the display labels are shortened
+            cls = clean_text(cls)
+            if len(cls.encode()) > MAX_FIELD:
+                sys.exit("ERROR: class '{}...' is longer than {} characters; bedToBigBed cannot store it".format(cls[:40], MAX_FIELD))
+            records.append((chrom, start, end, fit_field(clean_text(name), shortened, "name"), clean_score(score), strand,
+                            cls, fit_field(clean_text(fam), shortened, "family")))
 
     # bedToBigBed requires 'sort -k1,1 -k2,2n' ordering (byte-wise chromosome names)
     records.sort(key=lambda r: (r[0].encode(), r[1], r[2]))
@@ -234,6 +255,10 @@ def main(args=None):
             len(records), skipped_chrom, skipped_len
         )
     )
+    if shortened:
+        sys.stderr.write(
+            "Shortened to {} characters (ending in '{}') for bedToBigBed: {}; classes were taken from the full names\n".format(
+                MAX_FIELD, TRUNC_MARK, ", ".join("{} {} fields".format(n, k) for k, n in sorted(shortened.items()))))
     if not records and a.allow_none:
         sys.stderr.write(
             "WARNING: no features matched the genome chromosome names (feature chromosomes, e.g.: {}; genome: {}). "
