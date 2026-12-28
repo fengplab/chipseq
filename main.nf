@@ -34,6 +34,7 @@ params.macs_gsize    = getMacsGsize(params)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 include { CHIPSEQ                 } from './workflows/chipseq'
+include { SCREEN_ALIGNMENT        } from './workflows/screen_alignment'
 include { PREPARE_GENOME          } from './subworkflows/local/prepare_genome'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_chipseq_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_chipseq_pipeline'
@@ -76,26 +77,41 @@ workflow NFCORE_CHIPSEQ {
     //
     ch_input = Channel.value(file(params.input, checkIfExists: true))
 
-    CHIPSEQ(
-        ch_input,
-        ch_versions,
-        PREPARE_GENOME.out.fasta,
-        PREPARE_GENOME.out.fai,
-        PREPARE_GENOME.out.gtf,
-        PREPARE_GENOME.out.gene_bed,
-        PREPARE_GENOME.out.chrom_sizes,
-        PREPARE_GENOME.out.filtered_bed,
-        PREPARE_GENOME.out.bwa_index,
-        PREPARE_GENOME.out.bowtie2_index,
-        PREPARE_GENOME.out.chromap_index,
-        PREPARE_GENOME.out.star_index,
-        PREPARE_GENOME.out.host_fasta,
-        PREPARE_GENOME.out.viral_contigs,
-        PREPARE_GENOME.out.excluded_contigs
-    )
+    //
+    // WORKFLOW: alignment screen on subsampled reads (--screen) instead of the full analysis
+    //
+    def ch_multiqc_report = Channel.empty()
+    if (params.screen) {
+        SCREEN_ALIGNMENT (
+            ch_input,
+            PREPARE_GENOME.out.bowtie2_index,
+            PREPARE_GENOME.out.fasta,
+            PREPARE_GENOME.out.viral_contigs,
+            PREPARE_GENOME.out.excluded_contigs
+        )
+    } else {
+        CHIPSEQ(
+            ch_input,
+            ch_versions,
+            PREPARE_GENOME.out.fasta,
+            PREPARE_GENOME.out.fai,
+            PREPARE_GENOME.out.gtf,
+            PREPARE_GENOME.out.gene_bed,
+            PREPARE_GENOME.out.chrom_sizes,
+            PREPARE_GENOME.out.filtered_bed,
+            PREPARE_GENOME.out.bwa_index,
+            PREPARE_GENOME.out.bowtie2_index,
+            PREPARE_GENOME.out.chromap_index,
+            PREPARE_GENOME.out.star_index,
+            PREPARE_GENOME.out.host_fasta,
+            PREPARE_GENOME.out.viral_contigs,
+            PREPARE_GENOME.out.excluded_contigs
+        )
+        ch_multiqc_report = CHIPSEQ.out.multiqc_report
+    }
 
     emit:
-    multiqc_report = CHIPSEQ.out.multiqc_report // channel: /path/to/multiqc_report.html
+    multiqc_report = ch_multiqc_report          // channel: /path/to/multiqc_report.html (empty with --screen)
     versions       = ch_versions                // channel: [version1, version2, ...]
 }
 

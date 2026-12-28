@@ -9,3 +9,6 @@ testing*
 
 # Allo QC test outputs
 tests/out/
+
+# BLAST databases downloaded by the alignment screen (--screen --screen_blast; default location)
+/databases/

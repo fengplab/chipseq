@@ -319,6 +319,39 @@ nextflow run nf-core/chipseq --run_differential [--differential_fdr 0.05] [--dif
 
 For each antibody with at least two sample groups and replicates, DESeq2 is run on the consensus-peak counts and every pair of groups (sample name without `_REP<n>`) is compared. Results are plotted together with the HOMER annotation of the consensus peaks and, when `--annotate_features` is also set, the RepeatMasker / CenSat classes those peaks cover.
 
+## Alignment screen (`--screen`)
+
+A quick check that new samples align before the full analysis. Add `--screen` to the usual command, with the same params file and samplesheet: instead of the full analysis, the pipeline takes a random subsample of every sequencing run (samplesheet row) and aligns it with the main workflow's reference and settings (genome preparation, Trim Galore options, Bowtie2 options including `-k`/`--no-mixed`/`--no-discordant` with `--with_allo`).
+
+```bash
+nextflow run main.nf -profile slurm -params-file params.yaml --screen -resume            # pass/fail tables
+nextflow run main.nf -profile slurm -params-file params.yaml --screen --screen_blast -resume   # + BLAST of failing runs
+```
+
+Pass `--bowtie2_index` with a saved index so it is not rebuilt.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `--screen_reads` | 100000 | fragments (read pairs; reads for single-end runs) sampled per run |
+| `--screen_min_align_pct` | 60 | minimum % aligned to pass |
+| `--screen_seed` | 1 | seed of the first subsample; the re-sample uses seed + 1 |
+| `--screen_resample_z` | 2.576 | re-sample a failing run within this many standard errors of the threshold (99%) |
+| `--screen_blast` | false | BLAST unaligned reads of failing runs |
+| `--screen_blast_db` | `<launch dir>/databases/blast/core_nt` | local BLAST database folder; downloaded there if missing |
+| `--screen_blast_db_name` | core_nt | NCBI database name |
+| `--screen_blast_reads` | 1000 | unaligned reads BLASTed per failing run |
+| `--screen_blast_evalue`, `--screen_blast_max_targets` | 1e-10, 5 | `blastn -evalue`, `-max_target_seqs` |
+
+How runs are judged:
+
+- **Aligned** = read pairs aligned as proper pairs (Bowtie2's "aligned concordantly" counts) out of the pairs left after trimming; single-end runs: reads aligned. Reads on viral genomes (`--viral_fasta`) and excluded sequences (`--exclude_contigs`, e.g. chrM) count as aligned; the tables also show the host / viral / excluded split.
+- **Standard error** of each subsample's rate: SE = √(p(1−p)/n), n = fragments after trimming (no finite-population correction).
+- **Re-sampling**: a run that fails within `--screen_resample_z` × SE of the threshold is subsampled again with a new seed and judged on the second subsample: `PASS_ON_RESAMPLE` or `FAIL`. Runs that pass, or fail by more, are final after one subsample.
+- **Libraries** (runs with the same sample and replicate, merged by the main workflow): pooled rate Σ wᵢpᵢ with wᵢ = run fragments / library fragments (runs are counted in full during subsampling), SE √(Σ wᵢ²SEᵢ²). A library passes on its pooled rate; `RUN_FAILED` marks a library with a failing run.
+- **IP and input**: an IP library whose input library fails is flagged `INPUT_FAILED`.
+
+BLAST (`--screen_blast`): for each failing run, `--screen_blast_reads` unaligned reads (read 1 of unaligned pairs) are searched with megablast, and each read is assigned to the organism of its best hit (`ambiguous` if several organisms share the best score, `no_hit` if none). The database (`core_nt` and `taxdb`) is downloaded from NCBI with `update_blastdb.pl` into `--screen_blast_db` the first time a run fails and the folder does not exist; later runs reuse it. The download log lists the current size of every NCBI database first. The folder must be on storage with room for it (BeeGFS, not NFS), and the task needs internet access. A folder that exists but is incomplete stops the run instead of being overwritten: delete it to download again. core_nt leaves out most eukaryotic chromosome sequences, so reads from a contaminating eukaryotic genome may find few hits.
+
 ## Running the pipeline
 
 The typical command for running the pipeline is as follows:

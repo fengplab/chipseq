@@ -956,6 +956,87 @@
                     "hidden": true
                 }
             }
+        },
+        "alignment_screen": {
+            "title": "Alignment screen",
+            "type": "object",
+            "fa_icon": "fas fa-filter",
+            "description": "Quick check that new samples align: subsample each run, align with the main workflow's settings, report pass/fail.",
+            "properties": {
+                "screen": {
+                    "type": "boolean",
+                    "fa_icon": "fas fa-filter",
+                    "description": "Run the alignment screen instead of the full analysis.",
+                    "help_text": "Uses the same samplesheet, reference, Trim Galore and Bowtie2 settings as the main workflow on a random subsample of every sequencing run. Writes screen/screen_runs.tsv and screen/screen_libraries.tsv."
+                },
+                "screen_reads": {
+                    "type": "integer",
+                    "default": 100000,
+                    "minimum": 1,
+                    "fa_icon": "fas fa-sort-numeric-down",
+                    "description": "Fragments (read pairs, or reads for single-end runs) sampled per run."
+                },
+                "screen_min_align_pct": {
+                    "type": "number",
+                    "default": 60,
+                    "minimum": 0,
+                    "maximum": 100,
+                    "fa_icon": "fas fa-percent",
+                    "description": "Minimum % of fragments aligned (proper pairs for paired-end) to pass."
+                },
+                "screen_seed": {
+                    "type": "integer",
+                    "default": 1,
+                    "fa_icon": "fas fa-seedling",
+                    "description": "Seed of the first subsample (the re-sample uses seed + 1; BLAST read selection uses this seed)."
+                },
+                "screen_resample_z": {
+                    "type": "number",
+                    "default": 2.576,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-redo",
+                    "description": "Re-sample a failing run when it is within this many standard errors of the threshold (2.576 = 99%)."
+                },
+                "screen_blast": {
+                    "type": "boolean",
+                    "fa_icon": "fas fa-search",
+                    "description": "BLAST unaligned reads of failing runs against a local BLAST database."
+                },
+                "screen_blast_db": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "default": "${launchDir}/databases/blast/core_nt",
+                    "fa_icon": "fas fa-database",
+                    "description": "Folder of the local BLAST database. Downloaded there from NCBI if missing.",
+                    "help_text": "Must be on storage with enough space (BeeGFS, not NFS). If the folder does not exist, the database and taxdb are downloaded into it with update_blastdb.pl (only once a run fails). An existing but incomplete folder stops the run."
+                },
+                "screen_blast_db_name": {
+                    "type": "string",
+                    "default": "core_nt",
+                    "fa_icon": "fas fa-database",
+                    "description": "NCBI BLAST database to use/download."
+                },
+                "screen_blast_reads": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 1,
+                    "fa_icon": "fas fa-sort-numeric-down",
+                    "description": "Unaligned reads BLASTed per failing run."
+                },
+                "screen_blast_evalue": {
+                    "type": "number",
+                    "default": 1e-10,
+                    "fa_icon": "fas fa-sliders-h",
+                    "description": "blastn -evalue."
+                },
+                "screen_blast_max_targets": {
+                    "type": "integer",
+                    "default": 5,
+                    "minimum": 1,
+                    "fa_icon": "fas fa-sliders-h",
+                    "description": "blastn -max_target_seqs."
+                }
+            }
         }
     },
     "allOf": [
@@ -997,6 +1078,9 @@
         },
         {
             "$ref": "#/definitions/generic_options"
+        },
+        {
+            "$ref": "#/definitions/alignment_screen"
         }
     ]
 }

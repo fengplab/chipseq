@@ -414,6 +414,25 @@ Once installed, open IGV, go to `File > Open Session` and select the `igv_sessio
 
 > **NB:** If you are not using an in-built genome provided by IGV you will need to load the annotation yourself e.g. in .gtf and/or .bed format.
 
+## Alignment screen (`--screen`)
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `screen/`
+  - `screen_runs.tsv`: one row per sequencing run: library, type (IP/input), total fragments in the run, first and second subsample (seed, fragments sampled / after trimming / aligned, % aligned, SE), final % aligned and SE, host / viral / excluded-contig split, status (`PASS`, `PASS_ON_RESAMPLE`, `FAIL`) and flags (`RESAMPLED`, `LOW_READS`, `INPUT_FAILED`, `INPUT_MISSING`).
+  - `screen_libraries.tsv`: one row per library: runs, total fragments, pooled % aligned and SE, status, flags (`RUN_FAILED`, `RUN_PASSED_ON_RESAMPLE`, `LOW_READS`, `INPUT_FAILED`, `INPUT_MISSING`).
+  - `subsamples/*.screen_stats.tsv`: statistics and decision of each subsample.
+  - `bowtie2_logs/*.screen<1|2>.bowtie2.log`: Bowtie2 logs of each subsample.
+  - `blast/` (with `--screen_blast`):
+    - `screen_blast_organisms.tsv`: for every failing run, reads queried, reads with a hit, and the top organisms by number of reads (plus `other_organisms`, `ambiguous`, `no_hit`).
+    - `runs/*.blast_organisms.tsv`, `hits/*.blastn.tsv`: per-run tables and raw BLAST hits.
+    - `<db>.blastdb_info.txt`: the database used (location, release date, size).
+  - `pipeline_info/screen_software_versions.yml`: tool versions.
+- The BLAST database itself stays in `--screen_blast_db` (default `<launch dir>/databases/blast/core_nt`), with `download_log.txt` and `available_databases.txt` from the download.
+
+</details>
+
 ## Other results
 
 ### Reference genome files
