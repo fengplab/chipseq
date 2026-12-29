@@ -11,12 +11,22 @@ Runs (samplesheet rows):
 
 Libraries (runs with the same sample and replicate, merged by the main workflow):
   pooled rate = sum(w_i * p_i), w_i = run fragments / library fragments;  SE = sqrt(sum(w_i^2 * SE_i^2))
-  status  PASS if pooled rate >= threshold, else FAIL
-  flags   RUN_FAILED (a run failed), RUN_PASSED_ON_RESAMPLE, LOW_READS, and for IP libraries INPUT_FAILED (their
-          input library failed) or INPUT_MISSING (their input is not in the samplesheet)
+  depth   total sequenced fragments of the library (all runs, counted in full, before trimming)
+  status  FAIL if any of:
+            pooled rate < --threshold                                       (fail reason: alignment)
+            depth < --min-fragments                       flag LOW_DEPTH    (fail reason: depth)
+            IP depth > --ratio-fail x its input's depth  flag IP_INPUT_RATIO_FAIL (fail reason: ip_input_ratio)
+          otherwise PASS
+  flags   RUN_FAILED (a run failed), RUN_PASSED_ON_RESAMPLE, LOW_READS, DEPTH_WARNING (depth < --warn-fragments),
+          IP_INPUT_RATIO_HIGH (IP depth >= --ratio-flag x its input's), and for IP libraries INPUT_FAILED (their
+          input library failed, for any reason) or INPUT_MISSING (their input is not in the samplesheet)
+  The IP/input depth rules are skipped for IPs whose control is listed in --ratio-exempt-controls (e.g. a
+  titration series whose control is another IP, not an input); their ip_input_ratio is still reported.
+  Added columns (after flags): ip_input_ratio, fail_reasons.
 """
 import argparse
 import math
+import re
 import sys
 from collections import OrderedDict
 
@@ -55,6 +65,12 @@ def main():
     ap.add_argument("--threshold", type=float, required=True)
     ap.add_argument("--out-runs", required=True)
     ap.add_argument("--out-libraries", required=True)
+    ap.add_argument("--min-fragments", type=int, default=0, help="fail libraries with fewer fragments")
+    ap.add_argument("--warn-fragments", type=int, default=0, help="flag libraries with fewer fragments")
+    ap.add_argument("--ratio-flag", type=float, default=0, help="flag IPs with >= this x their input's fragments (0 = off)")
+    ap.add_argument("--ratio-fail", type=float, default=0, help="fail IPs with > this x their input's fragments (0 = off)")
+    ap.add_argument("--ratio-exempt-controls", default="",
+                    help="comma-separated control sample names (without _REP<n>) whose IPs skip the IP/input depth rules")
     a = ap.parse_args()
 
     rows = read_rows(a.stats)
@@ -111,10 +127,34 @@ def main():
             flags.append("RUN_PASSED_ON_RESAMPLE")
         if any("LOW_READS" in r["flags"] for r in rs):
             flags.append("LOW_READS")
+        reasons = []
+        if pooled < t:
+            reasons.append("alignment")
+        if a.min_fragments and tot < a.min_fragments:
+            reasons.append("depth")
+            flags.append("LOW_DEPTH")
+        elif a.warn_fragments and tot < a.warn_fragments:
+            flags.append("DEPTH_WARNING")
         out_libs[lib] = {"type": first["type"], "antibody": first["antibody"], "control": first["control"],
                          "layout": first["layout"], "n_runs": len(rs), "total_fragments": tot,
                          "pooled_pct": pooled, "pooled_se": math.sqrt(se2) if not math.isnan(se2) else float("nan"),
-                         "status": "PASS" if pooled >= t else "FAIL", "flags": flags}
+                         "reasons": reasons, "flags": flags, "ratio": None}
+    # IP vs input depth (each IP library against its own input library)
+    exempt = {c.strip() for c in a.ratio_exempt_controls.split(",") if c.strip()}
+    for lib, L in out_libs.items():
+        if L["type"] != "IP" or L["control"] not in out_libs:
+            continue
+        ratio = L["total_fragments"] / out_libs[L["control"]]["total_fragments"]
+        L["ratio"] = ratio
+        if re.sub(r"_REP\d+$", "", L["control"]) in exempt:
+            continue
+        if a.ratio_fail and ratio > a.ratio_fail:
+            L["reasons"].append("ip_input_ratio")
+            L["flags"].append("IP_INPUT_RATIO_FAIL")
+        elif a.ratio_flag and ratio >= a.ratio_flag:
+            L["flags"].append("IP_INPUT_RATIO_HIGH")
+    for L in out_libs.values():
+        L["status"] = "FAIL" if L["reasons"] else "PASS"
     # IP -> input
     input_flag = {}
     for lib, L in out_libs.items():
@@ -145,12 +185,16 @@ def main():
             fh.write("\t".join(vals) + "\n")
     with open(a.out_libraries, "w") as fh:
         fh.write("\t".join(["library", "type", "antibody", "control", "layout", "n_runs", "total_fragments",
-                            "pooled_pct_aligned", "pooled_se_pct", "threshold_pct", "status", "flags"]) + "\n")
+                            "pooled_pct_aligned", "pooled_se_pct", "threshold_pct", "status", "flags",
+                            "ip_input_ratio", "fail_reasons"]) + "\n")
         for lib, L in out_libs.items():
             fh.write("\t".join([lib, L["type"], L["antibody"], L["control"], L["layout"], str(L["n_runs"]),
                                 str(L["total_fragments"]), fmt(L["pooled_pct"]), fmt(L["pooled_se"]), "%g" % t,
-                                L["status"], ",".join(L["flags"]) or "NA"]) + "\n")
+                                L["status"], ",".join(L["flags"]) or "NA", fmt(L["ratio"], 3),
+                                ",".join(L["reasons"]) or "NA"]) + "\n")
     n_fail = sum(1 for L in out_libs.values() if L["status"] == "FAIL")
+    for reason in ("alignment", "depth", "ip_input_ratio"):
+        sys.stderr.write("libraries failing for %s: %d\n" % (reason, sum(1 for L in out_libs.values() if reason in L["reasons"])))
     sys.stderr.write("%d runs (%d PASS, %d PASS_ON_RESAMPLE, %d FAIL); %d libraries, %d FAIL, %d IPs with input flags\n"
                      % (len(out_runs), sum(r["status"] == "PASS" for r in out_runs),
                         sum(r["status"] == "PASS_ON_RESAMPLE" for r in out_runs),

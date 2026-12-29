@@ -336,6 +336,11 @@ Pass `--bowtie2_index` with a saved index so it is not rebuilt.
 | `--screen_min_align_pct` | 60 | minimum % aligned to pass |
 | `--screen_seed` | 1 | seed of the first subsample; the re-sample uses seed + 1 |
 | `--screen_resample_z` | 2.576 | re-sample a failing run within this many standard errors of the threshold (99%) |
+| `--screen_min_fragments` | 15000000 | fail libraries with fewer sequenced fragments (`LOW_DEPTH`) |
+| `--screen_warn_fragments` | 20000000 | flag libraries with fewer sequenced fragments (`DEPTH_WARNING`) |
+| `--screen_ip_input_flag_ratio` | 1.2 | flag IPs with at least this many times their input's fragments (`IP_INPUT_RATIO_HIGH`) |
+| `--screen_ip_input_fail_ratio` | 2.0 | fail IPs with more than this many times their input's fragments (`IP_INPUT_RATIO_FAIL`) |
+| `--screen_ratio_exempt_controls` | none | comma-separated control sample names whose IPs skip the two IP/input rules (e.g. a titration whose control is another IP) |
 | `--screen_blast` | false | BLAST unaligned reads of failing runs |
 | `--screen_blast_db` | `<launch dir>/databases/blast/core_nt` | local BLAST database folder; downloaded there if missing |
 | `--screen_blast_db_name` | core_nt | NCBI database name |
@@ -348,7 +353,10 @@ How runs are judged:
 - **Standard error** of each subsample's rate: SE = √(p(1−p)/n), n = fragments after trimming (no finite-population correction).
 - **Re-sampling**: a run that fails within `--screen_resample_z` × SE of the threshold is subsampled again with a new seed and judged on the second subsample: `PASS_ON_RESAMPLE` or `FAIL`. Runs that pass, or fail by more, are final after one subsample.
 - **Libraries** (runs with the same sample and replicate, merged by the main workflow): pooled rate Σ wᵢpᵢ with wᵢ = run fragments / library fragments (runs are counted in full during subsampling), SE √(Σ wᵢ²SEᵢ²). A library passes on its pooled rate; `RUN_FAILED` marks a library with a failing run.
-- **IP and input**: an IP library whose input library fails is flagged `INPUT_FAILED`.
+- **Sequencing depth**: a library's depth is its total sequenced fragments (read pairs; reads for single-end runs), all runs together, counted in full before trimming. Below `--screen_min_fragments` the library fails (`LOW_DEPTH`); below `--screen_warn_fragments` it is flagged (`DEPTH_WARNING`).
+- **IP vs input depth**: each IP library is compared with its own input library (replicate IPs separately). At `--screen_ip_input_flag_ratio` × the input's fragments or more it is flagged (`IP_INPUT_RATIO_HIGH`); above `--screen_ip_input_fail_ratio` × it fails (`IP_INPUT_RATIO_FAIL`). The ratio is reported in `ip_input_ratio`; IPs whose control is listed in `--screen_ratio_exempt_controls` keep the ratio but skip both rules.
+- **Library status**: `FAIL` if the pooled alignment rate, the depth or the IP/input ratio fails; `fail_reasons` lists which (`alignment`, `depth`, `ip_input_ratio`).
+- **IP and input**: an IP library whose input library fails (for any reason) is flagged `INPUT_FAILED`.
 
 BLAST (`--screen_blast`): for each failing run, `--screen_blast_reads` unaligned reads (read 1 of unaligned pairs) are searched with megablast, and each read is assigned to the organism of its best hit (`ambiguous` if several organisms share the best score, `no_hit` if none). The database (`core_nt` and `taxdb`) is downloaded from NCBI with `update_blastdb.pl` into `--screen_blast_db` the first time a run fails and the folder does not exist; later runs reuse it. The download log lists the current size of every NCBI database first. The folder must be on storage with room for it (BeeGFS, not NFS), and the task needs internet access. A folder that exists but is incomplete stops the run instead of being overwritten: delete it to download again. core_nt leaves out most eukaryotic chromosome sequences, so reads from a contaminating eukaryotic genome may find few hits.
 

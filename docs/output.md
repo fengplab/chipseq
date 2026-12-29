@@ -421,7 +421,7 @@ Once installed, open IGV, go to `File > Open Session` and select the `igv_sessio
 
 - `screen/`
   - `screen_runs.tsv`: one row per sequencing run: library, type (IP/input), total fragments in the run, first and second subsample (seed, fragments sampled / after trimming / aligned, % aligned, SE), final % aligned and SE, host / viral / excluded-contig split, status (`PASS`, `PASS_ON_RESAMPLE`, `FAIL`) and flags (`RESAMPLED`, `LOW_READS`, `INPUT_FAILED`, `INPUT_MISSING`).
-  - `screen_libraries.tsv`: one row per library: runs, total fragments, pooled % aligned and SE, status, flags (`RUN_FAILED`, `RUN_PASSED_ON_RESAMPLE`, `LOW_READS`, `INPUT_FAILED`, `INPUT_MISSING`).
+  - `screen_libraries.tsv`: one row per library: runs, total fragments, pooled % aligned and SE, status, flags (`RUN_FAILED`, `RUN_PASSED_ON_RESAMPLE`, `LOW_READS`, `LOW_DEPTH`, `DEPTH_WARNING`, `IP_INPUT_RATIO_HIGH`, `IP_INPUT_RATIO_FAIL`, `INPUT_FAILED`, `INPUT_MISSING`), `ip_input_ratio` (IP fragments / input fragments) and `fail_reasons` (`alignment`, `depth`, `ip_input_ratio`).
   - `subsamples/*.screen_stats.tsv`: statistics and decision of each subsample.
   - `bowtie2_logs/*.screen<1|2>.bowtie2.log`: Bowtie2 logs of each subsample.
   - `blast/` (with `--screen_blast`):

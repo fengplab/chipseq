@@ -93,10 +93,11 @@ with tempfile.TemporaryDirectory() as d:
             fh.write("\t".join(cols) + "\n" + "\t".join(str(v) for v in vals) + "\n")
         return p
 
-    def summary(paths):
+    def summary(paths, extra=()):
         o1, o2 = os.path.join(d, "runs.tsv"), os.path.join(d, "libs.tsv")
         p = subprocess.run([sys.executable, os.path.join(BIN, "screen_summary.py")] + paths +
-                           ["--threshold", "60", "--out-runs", o1, "--out-libraries", o2], capture_output=True, text=True)
+                           ["--threshold", "60", "--out-runs", o1, "--out-libraries", o2] + list(extra),
+                           capture_output=True, text=True)
         if p.returncode:
             return None, None, p.stderr
         return ({r["run_id"]: r for r in csv.DictReader(open(o1), delimiter="\t")},
@@ -120,6 +121,46 @@ with tempfile.TemporaryDirectory() as d:
     check("RESAMPLE without a second subsample -> error", "no second subsample" in err)
     _, _, err = summary([stats_row("Y_T1", "Y", 1, 70.0, 1.0, "PASS"), stats_row("Y_T1", "Y", 2, 70.0, 1.0, "PASS")])
     check("second subsample after a PASS -> error", "has a second subsample" in err)
+
+    print("screen_summary.py: depth and IP/input rules (fail < 15M, flag < 20M, flag >= 1.2x, fail > 2x)")
+    for f in os.listdir(d):
+        if f.startswith("s_"):
+            os.remove(os.path.join(d, f))
+    M = 1000000
+    rules = ["--min-fragments", str(15 * M), "--warn-fragments", str(20 * M), "--ratio-flag", "1.2", "--ratio-fail", "2",
+             "--ratio-exempt-controls", "TITR_CTRL"]
+    paths = [stats_row("SHALLOW_T1", "SHALLOW", 1, 90.0, 0.1, "PASS", total=15 * M - 1),
+             stats_row("EDGE_T1", "EDGE", 1, 90.0, 0.1, "PASS", total=15 * M),
+             stats_row("OKDEPTH_T1", "OKDEPTH", 1, 90.0, 0.1, "PASS", total=20 * M),
+             stats_row("IN_T1", "IN", 1, 90.0, 0.1, "PASS", total=25 * M),
+             stats_row("IPa_T1", "IPa", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="IN", total=int(25 * M * 1.19)),
+             stats_row("IPb_T1", "IPb", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="IN", total=30 * M),
+             stats_row("IPc_T1", "IPc", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="IN", total=50 * M),
+             stats_row("IPd_T1", "IPd", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="IN", total=50 * M + 1),
+             stats_row("IPe_T1", "IPe", 1, 50.0, 0.1, "FAIL", typ="IP", ab="AB", ctrl="IN", total=60 * M),
+             stats_row("IPs_T1", "IPs", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="SHALLOW", total=20 * M),
+             stats_row("TITR_CTRL_T1", "TITR_CTRL", 1, 90.0, 0.1, "PASS", total=20 * M),
+             stats_row("TITR_T1", "TITR", 1, 90.0, 0.1, "PASS", typ="IP", ab="AB", ctrl="TITR_CTRL", total=60 * M)]
+    # library names in the summary are the run's 'library' column; controls are named by library
+    runs, libs, err = summary(paths, rules)
+    L = libs
+    check("14,999,999 fragments -> FAIL, LOW_DEPTH, reason depth",
+          L["SHALLOW"]["status"] == "FAIL" and "LOW_DEPTH" in L["SHALLOW"]["flags"] and L["SHALLOW"]["fail_reasons"] == "depth")
+    check("15,000,000 fragments -> PASS with DEPTH_WARNING", L["EDGE"]["status"] == "PASS" and L["EDGE"]["flags"] == "DEPTH_WARNING")
+    check("20,000,000 fragments -> PASS, no depth flag", L["OKDEPTH"]["status"] == "PASS" and L["OKDEPTH"]["flags"] == "NA")
+    check("IP 1.19x input -> no ratio flag", L["IPa"]["flags"] == "NA" and L["IPa"]["ip_input_ratio"] == "1.190")
+    check("IP 1.2x input -> IP_INPUT_RATIO_HIGH, still PASS", L["IPb"]["status"] == "PASS" and L["IPb"]["flags"] == "IP_INPUT_RATIO_HIGH")
+    check("IP exactly 2x input -> flag only", L["IPc"]["status"] == "PASS" and L["IPc"]["flags"] == "IP_INPUT_RATIO_HIGH")
+    check("IP just over 2x input -> FAIL, IP_INPUT_RATIO_FAIL",
+          L["IPd"]["status"] == "FAIL" and L["IPd"]["flags"] == "IP_INPUT_RATIO_FAIL" and L["IPd"]["fail_reasons"] == "ip_input_ratio")
+    check("several fail reasons are all listed", L["IPe"]["fail_reasons"] == "alignment,ip_input_ratio")
+    check("input failing for depth -> its IP flagged INPUT_FAILED", "INPUT_FAILED" in L["IPs"]["flags"] and L["IPs"]["status"] == "PASS")
+    check("exempt control: 3x ratio reported, no flag, PASS",
+          L["TITR"]["status"] == "PASS" and L["TITR"]["flags"] == "NA" and L["TITR"]["ip_input_ratio"] == "3.000")
+    check("inputs have no ratio", L["IN"]["ip_input_ratio"] == "NA")
+    _, libs0, _ = summary(paths)
+    check("without the depth options nothing changes (back-compatible)",
+          libs0["SHALLOW"]["status"] == "PASS" and libs0["IPd"]["status"] == "PASS" and libs0["IPd"]["flags"] == "NA")
 
 print("PASS" if not failures else "FAILED: %d" % failures)
 sys.exit(1 if failures else 0)
