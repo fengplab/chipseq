@@ -997,6 +997,39 @@
                     "fa_icon": "fas fa-redo",
                     "description": "Re-sample a failing run when it is within this many standard errors of the threshold (2.576 = 99%)."
                 },
+                "screen_min_fragments": {
+                    "type": "integer",
+                    "default": 15000000,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-sort-numeric-down",
+                    "description": "Fail libraries with fewer sequenced fragments (read pairs; reads for single-end), all runs together, before trimming."
+                },
+                "screen_warn_fragments": {
+                    "type": "integer",
+                    "default": 20000000,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-exclamation-triangle",
+                    "description": "Flag (DEPTH_WARNING) libraries with fewer sequenced fragments."
+                },
+                "screen_ip_input_flag_ratio": {
+                    "type": "number",
+                    "default": 1.2,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-balance-scale",
+                    "description": "Flag (IP_INPUT_RATIO_HIGH) IP libraries with at least this many times their input's fragments. 0 = off."
+                },
+                "screen_ip_input_fail_ratio": {
+                    "type": "number",
+                    "default": 2.0,
+                    "minimum": 0,
+                    "fa_icon": "fas fa-balance-scale-right",
+                    "description": "Fail (IP_INPUT_RATIO_FAIL) IP libraries with more than this many times their input's fragments. 0 = off."
+                },
+                "screen_ratio_exempt_controls": {
+                    "type": "string",
+                    "fa_icon": "fas fa-ban",
+                    "description": "Comma-separated control sample names whose IPs skip the IP/input depth rules (e.g. a titration whose control is another IP)."
+                },
                 "screen_blast": {
                     "type": "boolean",
                     "fa_icon": "fas fa-search",

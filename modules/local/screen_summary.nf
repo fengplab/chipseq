@@ -23,9 +23,11 @@ process SCREEN_SUMMARY {
     task.ext.when == null || task.ext.when
 
     script:
+    def args = task.ext.args ?: ''
     """
     screen_summary.py stats/* \\
         --threshold ${threshold} \\
+        ${args} \\
         --out-runs screen_runs.tsv \\
         --out-libraries screen_libraries.tsv
 
