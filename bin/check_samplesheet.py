@@ -180,19 +180,22 @@ def check_samplesheet(file_in, file_out):
                 + "\n"
             )
             for sample in sorted(sample_mapping_dict.keys()):
-                ## Check that replicate ids are in format 1..<num_replicates>
+                ## Check that replicate ids are positive integers. Gaps are allowed (e.g. 1,3 or 2,4) so that a
+                ## samplesheet can be split into runs by control while each library keeps its own replicate
+                ## number, which carries through to every output file name as <sample>_REP<n>.
                 uniq_rep_ids = sorted(list(set(sample_mapping_dict[sample].keys())))
-                if len(uniq_rep_ids) != max(uniq_rep_ids) or 1 != min(uniq_rep_ids):
+                if min(uniq_rep_ids) < 1:
                     print_error(
-                        "Replicate ids must start with 1..<num_replicates>!",
+                        "Replicate ids must be integers >= 1!",
                         "Sample",
                         "{}, replicate ids: {}".format(sample, ",".join([str(x) for x in uniq_rep_ids])),
                     )
                     sys.exit(1)
 
                 ## Check that multiple replicates are of the same datatype i.e. single-end / paired-end
+                first_rep = uniq_rep_ids[0]
                 if not all(
-                    x[0][0] == sample_mapping_dict[sample][1][0][0] for x in sample_mapping_dict[sample].values()
+                    x[0][0] == sample_mapping_dict[sample][first_rep][0][0] for x in sample_mapping_dict[sample].values()
                 ):
                     print_error(
                         f"Multiple replicates of a sample must be of the same datatype i.e. single-end or paired-end!",
