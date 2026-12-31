@@ -537,7 +537,9 @@ workflow CHIPSEQ {
             ch_gsize_fasta,
             params.read_length
         )
-        ch_macs_gsize = KHMER_UNIQUEKMERS.out.kmers.map { it.text.trim() }
+        // As a value channel: MACS3_CALLPEAK reads it once per IP. A one-item queue channel (as when the
+        // include-regions BED, a process output, feeds GENOME_INCLUDE_FASTA) would let only one IP be called.
+        ch_macs_gsize = KHMER_UNIQUEKMERS.out.kmers.map { it.text.trim() }.collect().map { it[0] }
     }
 
     // Create channels: [ meta, ip_bam, control_bam ]
